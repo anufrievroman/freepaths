@@ -67,11 +67,11 @@ summary.append(("Ballistic limit", "Landauer, Σ C v / 4", conductance * 1e-9, G
 # Fuchs-Sondheimer reduction in thin films:
 ratios = [0.25, 0.5, 1, 2, 4]
 films = np.array([fourier(f"Film d={r:g}MFP") for r in ratios]) / KAPPA_BULK
-delta = np.logspace(-1.2, 0.8, 100)
+delta = np.logspace(-1, 1, 100)
 fig, ax = plt.subplots()
 ax.plot(delta, [fuchs_sondheimer(d) for d in delta], **THEORY, label='Fuchs-Sondheimer')
 ax.errorbar(ratios, films[:, 0], films[:, 1], **FREEPATHS, label='FreePATHS')
-ax.set(xscale='log', ylim=(0, 1), xlabel='Film thickness / mean free path', ylabel='$\\kappa_{film}$ / $\\kappa_{bulk}$')
+ax.set(xscale='log', xlim=(0.1, 10), ylim=(0, 1), xlabel='Film thickness / mean free path', ylabel='$\\kappa_{film}$ / $\\kappa_{bulk}$')
 ax.legend(loc='lower right')
 ax.xaxis.set_major_formatter(FormatStrFormatter('%g'))
 fig.savefig("Fuchs_Sondheimer.png")
@@ -79,7 +79,7 @@ for r, (k, _) in zip(ratios, films):
     summary.append((f"Thin film, thickness {r:g} MFP", "Fuchs-Sondheimer", k, fuchs_sondheimer(r), "of bulk"))
 
 # Casimir limit of diffuse square wires:
-sides = np.array([20, 40, 80])
+sides = np.array([20, 40, 60, 80])
 wires = np.array([fourier(f"Wire a={a}nm") for a in sides])
 casimir = HEAT_CAPACITY * VELOCITY * 1.115 * sides * 1e-9 / 3
 fig, ax = plt.subplots()
@@ -100,7 +100,7 @@ curve = np.logspace(np.log10(0.3), np.log10(10), 25)
 fig, ax = plt.subplots()
 ax.plot(curve, [reference_transmission(r, "square", 1.0, n=50000) for r in curve], **THEORY, label='Ray tracing')
 ax.errorbar(lengths, transmission, error, **FREEPATHS, label='FreePATHS')
-ax.set(xscale='log', ylim=(0, 1), xlabel='Duct length / side', ylabel='Transmission')
+ax.set(xscale='log', xlim=(0.3, 10), ylim=(0, 1), xlabel='Duct length / side', ylabel='Transmission')
 ax.legend()
 ax.xaxis.set_major_formatter(FormatStrFormatter('%g'))
 fig.savefig("Clausing_transmission.png")

@@ -47,7 +47,7 @@ for ratio in [0.25, 0.5, 1, 2, 4]:
         TIMESTEP=timestep, NUMBER_OF_TIMESTEPS=int(100e-9 / timestep), NUMBER_OF_VIRTUAL_TIMESTEPS=int(200e-9 / timestep))
 
 # Casimir limit of diffuse wires:
-for side_nm in [20, 40, 80]:
+for side_nm in [20, 40, 60, 80]:
     run("gray_wire.py", [], OUTPUT_FOLDER_NAME=f"Wire a={side_nm}nm", side=side_nm * 1e-9)
 
 # Clausing transmission of a diffuse duct:
