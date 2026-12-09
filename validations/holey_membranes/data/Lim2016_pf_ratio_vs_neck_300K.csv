@@ -1,0 +1,9 @@
+# Power factor ratio (S^2 sigma)_control / (S^2 sigma)_holey vs neck size at 300 K.
+# Digitized from Lim et al., ACS Nano 10, 124 (2016), Fig. 6c, low-doped (3.1e18 cm^-3, green circles).
+# Since S is unchanged by the holes, this ratio equals the conductivity ratio sigma_control/sigma_holey.
+# Re-digitized 2026-07-17 from a 400-dpi zoom. NOTE: sigma values are SOLID convention
+# (porosity divided out) per the main text, so this ratio = (1-phi) x the effective ratio.
+# The neck-29.7 point has no visible error bars in the figure; nominal +-0.5 nm / +-0.2 assigned.
+# neck (nm), neck error (nm), PF ratio, PF ratio error
+23, 2.7, 4.6, 1.0
+29.7, 0.5, 3.8, 0.2

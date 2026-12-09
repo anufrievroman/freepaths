@@ -17,8 +17,8 @@ class Distributions(enum.Enum):
 
 
 class Source:
-    """particle source as rectangular are where particles are initiated"""
-    def __init__(self, x=0, y=0, z=0, size_x=0, size_y=0, size_z=0, angle_distribution="random_up", angle=0):
+    """Rectangular area where particles are initiated"""
+    def __init__(self, x=0, y=0, z=0, size_x=0, size_y=0, size_z=0, angle_distribution="random", angle=0):
         self.x = x
         self.y = y
         self.z = z

@@ -1,22 +1,12 @@
-"""This module implements calulations of interlayer transmission based on smmm formalizm"""
+"""Module that calculates the phonon transmission through thin layers with the SMMM model, Ran & Cao, PRB 110, 024302 (2024)"""
 
 import math
 import numpy as np
 
 
 def get_k_from_omega(omega, material, branch_number):
-    """
-    Compute k(ω) from the dispersion relation of the material
-    for a given polarization (branch_number).
-
-    - omega : phonon angular frequency (rad/s)
-    - material : object containing the dispersion table [k, f_LA, f_TA1, f_TA2]
-    - branch_number : 0 (LA), 1 (TA1), 2 (TA2)
-
-    Returns:
-    - k : wavevector corresponding to ω
-    """
-    freq_branch = material.dispersion[:, branch_number + 1]  # ex: colonne 1 pour LA
+    """Wavevector at angular frequency omega on the given branch of the material's dispersion"""
+    freq_branch = material.dispersion[:, branch_number + 1]
     k_values = material.dispersion[:, 0]
     omega_values = 2 * np.pi * freq_branch
     return np.interp(omega, omega_values, k_values)
@@ -29,33 +19,8 @@ def lambda_from_k(k):
 
 def alpha_spec(theta_i, vg_i, vg_j, rho_i, rho_j):
     """
-    Specular transmission coefficient (AMM) between two materials.
-
-    Ran & Cao, PRB 110, 024302 (2024), Eq. (20):
-
-        alpha = 4*A*B / (A + B)**2,   A = Z_j/Z_i,  B = cos(theta_j)/cos(theta_i)
-
-    which is the standard oblique-incidence acoustic result 4*W_i*W_j/(W_i + W_j)**2
-    with the angle-corrected impedances W = Z/cos(theta), i.e. the COSINES IN THE
-    DENOMINATOR ARE CROSSED: (Z_i*cos(theta_j) + Z_j*cos(theta_i))**2. Writing them
-    uncrossed agrees at normal incidence but over-estimates transmission at oblique
-    incidence (Si/SiGe LA at 1 THz: 0.990 vs 0.928 at 60 deg).
-
-    The transmitted angle follows Snell's law, Eq. (18): vg_i/sin(theta_i) = vg_j/sin(theta_j),
-    i.e. sin(theta_j) = (vg_j/vg_i)*sin(theta_i). A phonon entering a slower medium bends
-    towards the normal; total reflection happens only on the way into a faster medium, past
-    arcsin(vg_i/vg_j).
-
-    Note this is Eq. (20), not Eq. (25): the MTM detailed-balance prefactor
-    min{1, P_j*C_j*vg_j**3 / (P_i*C_i*vg_i**3)} of Eq. (25) is deliberately not applied.
-
-    Parameters:
-    theta_i -- incidence angle
-    vg_i, vg_j -- group velocities of media i and j
-    rho_i, rho_j -- mass densities
-
-    Returns:
-    Specular transmission coefficient, between 0 and 1
+    Specular (AMM) transmission coefficient 4*A*B / (A + B)^2 with A = Z_j/Z_i and B = cos(theta_j)/cos(theta_i),
+    Eq. 20 of Ran & Cao, and the angle theta_j from Snell's law sin(theta_j) = (vg_j/vg_i) * sin(theta_i).
     """
     if vg_i <= 0 or vg_j <= 0:
         return 0.0
@@ -73,16 +38,7 @@ def alpha_spec(theta_i, vg_i, vg_j, rho_i, rho_j):
 
 
 def alpha_diff(k_i, k_j, P_i, P_j):
-    """
-    Diffuse transmission coefficient based on wavevectors and specularity.
-
-    Parameters:
-    k_i, k_j -- incident and transmitted wavevectors
-    P_i, P_j -- specularity on side i and j
-
-    Returns:
-    Diffuse transmission coefficient, between 0 and 1
-    """
+    """Diffuse transmission coefficient from the wavevectors k and specularities P on both sides"""
     num = (1 - P_j) * k_j**2
     den = (1 - P_i) * k_i**2 + (1 - P_j) * k_j**2
     return num / den if den != 0 else 0.0
@@ -90,11 +46,7 @@ def alpha_diff(k_i, k_j, P_i, P_j):
 
 def alpha_total_2T(theta_i, vg_i, vg_j, rho_i, rho_j, omega_i, omega_j, material_i, material_j, branch_number, roughness):
     """
-    Transmission model for 2 transmission : ex: Si → Ge → Si for layers inside single crystal Si
-    Total hybrid transmission coefficient:
-    T_total = T1 * T2 with:
-    T1 = P1 * a_s1 + (1 - P1) * a_d1   (Si → Ge)
-    T2 = P2 * a_s2 + (1 - P2) * a_d2   (Ge → Si)
+    Transmission through a thin layer j in medium i, T = T1 * T2, with T = P * a_spec + (1 - P) * a_diff at each interface
     """
     # A mode above the top of its branch in the layer has no state to go to:
     if omega_j > 2 * math.pi * material_j.dispersion[:, branch_number + 1].max():
@@ -112,9 +64,7 @@ def alpha_total_2T(theta_i, vg_i, vg_j, rho_i, rho_j, omega_i, omega_j, material
     P_i = math.exp(-16 * math.pi**2 * roughness**2 / wavelength_i**2)
     P_j = math.exp(-16 * math.pi**2 * roughness**2 / wavelength_j**2)
 
-    # Snell's law, sin(theta_t) = (vg_j/vg_i)*sin(theta_i): total reflection at the entry is
-    # possible only if the layer is the faster medium. At the exit the phonon is back at its
-    # incidence angle theta_i, so it is never totally reflected there:
+    # Total reflection is possible only at the entry into a faster layer:
     sin_theta_t1 = (vg_j / vg_i) * math.sin(theta_i)
     if abs(sin_theta_t1) >= 1:
         return 0.0

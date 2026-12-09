@@ -1,0 +1,19 @@
+# Digitized (by eye, approximate) from Anufriev et al., ACS Nano 2018, Fig. 2d,
+# 300 K panel, black circles = straight nanowires (155 nm wide, 145 nm thick).
+# Left axis (normalized kappa) converted to absolute kappa using the figure's own
+# right-axis calibration, which is linear: kappa_abs = 44.5 * kappa_normalized
+# Column 3 is the error MAGNITUDE (upper error-bar tip minus the mean of column 2),
+# since the tips were what could be digitized directly.
+# length_um, kappa_Wm-1K-1, kappa_err_Wm-1K-1
+0.77, 37.93, 3.07
+1.08, 39.04, 1.86
+1.37, 40.89, 1.71
+1.67, 42.14, 1.86
+1.97, 43.92, 1.89
+2.27, 44.23, 1.34
+2.57, 44.63, 2.02
+2.87, 44.39, 1.18
+3.17, 43.96, 1.07
+3.77, 43.25, 1.25
+4.37, 44.80, 1.75
+4.97, 45.10, 1.88

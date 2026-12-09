@@ -1,6 +1,6 @@
 """Module that provides scattering functions on basic objects like various walls"""
 
-from math import pi, cos, sin, tan, exp, atan, atan2, asin, acos, sqrt
+from math import pi, cos, sin, exp, atan2, asin, acos, sqrt
 from random import random
 from numpy import sign
 
@@ -11,28 +11,21 @@ from freepaths.scattering_types import Scattering
 
 def specularity(angle, roughness, particle):
     """Calculate probability of specular scattering with Soffer's equation"""
-    if particle.type is ParticleType.ELECTRON: # No Soffer's equation for electrons, scattering is always diffusive
+    if particle.type is ParticleType.ELECTRON:
         return 0
     return exp(-16 * pi**2 * roughness**2 * ((cos(angle))**2) / particle.wavelength**2)
 
 
 def no_new_scattering(pt, cf):
-    """
-    Check if new angles do not immediately lead to a new top/bottom or sidewall scattering event.
-    Such additional scatering event may cause troubles because at this stage we already checked the domain boundaries.
-    Thus, this check is necessary to prevent particles leaving the structure boundaries.
-    """
+    """Check that the new direction does not immediately lead the particle out of the domain"""
     x, y, z = move(pt, cf.timestep)
     return abs(z) < cf.thickness / 2 and abs(x) < cf.width / 2 and cf.length > y > 0
 
 
 def lambert_angles(normal_theta, normal_phi=0.0):
     """
-    Draw a direction from the Lambert cosine law about the surface normal
-    given by (normal_theta, normal_phi), in the direction convention of move.py:
-    d = (sin(theta)*cos(phi), cos(theta)*cos(phi), sin(phi)).
-    The cosine to the normal is mu = sqrt(random()) (density 2*mu), and the azimuth
-    around the normal is uniform. Returns the (theta, phi) of the new direction.
+    Draw (theta, phi) from the Lambert cosine law about the surface normal (normal_theta, normal_phi),
+    with the direction d = (sin(theta)*cos(phi), cos(theta)*cos(phi), sin(phi)).
     """
     mu = sqrt(random())
     s = sqrt(1 - mu**2)
@@ -66,7 +59,7 @@ def vertical_surface_left_scattering(pt, roughness, cf, is_diffuse=False):
         pt.theta = - pt.theta
         return Scattering.SPECULAR
 
-    # Diffuse scattering
+    # Diffuse scattering:
     else:
 
         # Lambert cosine distribution, redrawn if the new direction would immediately leave the domain
@@ -79,7 +72,7 @@ def vertical_surface_left_scattering(pt, roughness, cf, is_diffuse=False):
 
 
 def vertical_surface_right_scattering(pt, roughness, cf, is_diffuse=False):
-    """Scattering from a vertical surface to the left"""
+    """Scattering from a vertical surface to the right"""
 
     # Calculate angle to the surface and specular scattering probability:
     a = acos(cos(pt.phi)*sin(abs(pt.theta)))
@@ -115,7 +108,6 @@ def horizontal_surface_down_scattering(pt, roughness, is_diffuse=False):
         return Scattering.SPECULAR
 
     # Diffuse scattering:
-    # Lambert cosine distribution:
     pt.theta, pt.phi = lambert_angles(pi)
     return Scattering.DIFFUSE
 
@@ -133,13 +125,12 @@ def horizontal_surface_up_scattering(pt, roughness, is_diffuse=False):
         return Scattering.SPECULAR
 
     # Diffuse scattering:
-    # Lambert cosine distribution:
     pt.theta, pt.phi = lambert_angles(0)
     return Scattering.DIFFUSE
 
 
 def inclined_surfaces_down_scattering(pt, beta, x, x0, roughness):
-    """Scattering from a inclined surfaces pointing down like V"""
+    """Scattering from inclined surfaces pointing down like V"""
 
     # Calculate angle to the surface normal and specular scattering probability:
     normal_theta = pi - sign(x - x0)*(pi/2 - beta)
@@ -157,7 +148,7 @@ def inclined_surfaces_down_scattering(pt, beta, x, x0, roughness):
 
 
 def inclined_surfaces_up_scattering(pt, beta, x, x0, roughness):
-    """Scattering from a inclined surfaces pointing up like ^"""
+    """Scattering from inclined surfaces pointing up like ^"""
 
     # Calculate angle to the surface normal and specular scattering probability:
     normal_theta = sign(x - x0)*(pi/2 - beta)
@@ -175,7 +166,7 @@ def inclined_surfaces_up_scattering(pt, beta, x, x0, roughness):
 
 
 def in_plane_surface_scattering(pt, roughness):
-    """Scattering from the ceiling or floor surfaces downwards"""
+    """Scattering from the ceiling or floor"""
 
     # Calculate angle to the surface and specular scattering probability:
     a = pi/2 - abs(pt.phi)
@@ -187,7 +178,6 @@ def in_plane_surface_scattering(pt, roughness):
         return Scattering.SPECULAR
 
     # Diffuse scattering:
-    # Lambert cosine distribution:
     pt.theta, pt.phi = lambert_angles(0, -sign(pt.phi)*pi/2)
     return Scattering.DIFFUSE
 
@@ -216,7 +206,7 @@ def circle_outer_scattering(pt, tangent_theta, y, y0, roughness, cf):
 def circle_inner_scattering(pt, tangent_theta, y, y0, roughness):
     """Scattering from the inner surface of the circle"""
 
-    # Calculate angle to the surface normal (radial, at angle tangent_theta up to pi) and specular scattering probability:
+    # Calculate angle to the surface normal and specular scattering probability:
     a = acos(abs(cos(pt.phi)*cos(pt.theta - tangent_theta)))
     p = specularity(a, roughness, pt)
 
@@ -227,40 +217,4 @@ def circle_inner_scattering(pt, tangent_theta, y, y0, roughness):
 
     # Diffuse scattering:
     pt.theta, pt.phi = lambert_angles(tangent_theta + pi*(y >= y0))
-    return Scattering.DIFFUSE
-
-
-def circle_inclined_inner_scattering(pt, tangent_theta, y, y0, roughness):
-    """
-    Scattering from the inner inclined surface of the circle.
-    This is used for pillars with inclide walls.
-    THIS IS NOT TESTED AND NOT WORKING.
-    """
-
-    a = atan(tan((pi/2 - pt.theta) + tangent_theta) * cos(pt.phi)) # - (pi / 2 - pillar.wall_angle)))
-    p = specularity(a, roughness, pt)
-
-    # Specular scattering:
-    if random() < p:
-
-        # If particle moves from the center of the pillar to the wall:
-        if distance_from_pillar_center > distance_from_pillar_center_original:
-
-            # If theta does not reflect back:
-            if pt.phi < pi/2 - 2 * pillar.wall_angle:
-                pt.phi = pt.phi # - (pi / 2 - pillar.wall_angle)
-
-            # Regular reflection:
-            else:
-                pt.theta = - pt.theta - pi + 2*tangent_theta
-                pt.phi = pt.phi # - (pi / 2 - pillar.wall_angle)
-
-        # If particle strikes the wall as it goes towards the center:
-        else:
-            pt.phi = -sign(pt.phi) * pt.phi #- 2 * pillar.wall_angle
-        return Scattering.SPECULAR
-
-    # Diffuse scattering:
-    pt.theta = tangent_theta - asin(2*random()-1) + pi*(y >= y0)
-    pt.phi = asin((asin(2*random() - 1))/(pi/2)) # - (pi / 2 - pillar.wall_angle)
     return Scattering.DIFFUSE

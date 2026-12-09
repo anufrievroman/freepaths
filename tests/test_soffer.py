@@ -90,7 +90,7 @@ def test_surfaces_pass_the_angle_to_their_normal(name, cf, sampler, kind, monkey
         d_in = incoming_direction(n, rng)
         pt = Probe(P - EPS * d_in, d_in, ParticleType.PHONON)
         angles.clear()
-        SC.surface_scattering(pt, ScatteringTypes(), None)
+        SC.surface_scattering(pt, ScatteringTypes())
         assert len(angles) == 1, f"{name}: specularity() called {len(angles)} times"
         error = abs(abs(np.cos(angles[0])) - abs(d_in @ n))
         if error > worst[0]:

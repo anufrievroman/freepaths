@@ -26,11 +26,7 @@ class Particle(ABC):
         # Physical properties
         self.speed = None
         self.f = None
-        # Wavevector magnitude k [1/m]. Tracked alongside f because the two are not
-        # interchangeable on a real (curved) dispersion: the wavelength that enters the
-        # Soffer specularity is 2*pi/k, which equals speed/f only in the Debye limit
-        # where the group and phase velocities coincide. Unused by electrons.
-        self.k = None
+        self.k = None   # wavevector [1/m], phonons only
         self.time_of_internal_scattering = None
 
         # Assign random first timestep
@@ -86,11 +82,7 @@ class Particle(ABC):
 
     @abstractmethod
     def speed_in(self, material):
-        """
-        Speed the particle would have in the given material, WITHOUT mutating it.
-        Needed because the interface models have to compare the particle's velocity on
-        both sides of a boundary before deciding what happens to it.
-        """
+        """Speed the particle would have in the given material"""
         pass
 
     def assign_speed(self, material):

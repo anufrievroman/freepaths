@@ -49,7 +49,7 @@ def scatter_samples(cf, sampler, kind, rng):
             SC.reinitialization(pt, st)
             event = st.hot_side
         else:
-            SC.surface_scattering(pt, st, None)
+            SC.surface_scattering(pt, st)
             event = st.holes or st.walls or st.top_bottom or st.pillars or st.interfaces
         assert event is not None, f"no scattering registered at P={P}, n={n}"
 

@@ -7,6 +7,7 @@ from freepaths.config import cf
 from freepaths.options import SimulationMode
 import freepaths.move
 
+
 class Maps:
     """Parent maps class with functions common to all classes below"""
     def read_data(self, data_dict):
@@ -16,13 +17,7 @@ class Maps:
 
 
 class DriftField:
-    """
-    Frozen phonon drift-velocity field u(r) [m/s] that momentum-conserving Normal
-    events read during flight (hydrodynamic mode). Wraps the three pixel-grid components
-    produced by ThermalMaps.calculate_drift_velocity and provides a fast pixel lookup.
-    Pickled and passed to each worker process at the start of a pass, so the field is
-    identical (frozen) for every phonon in that pass.
-    """
+    """Phonon drift velocity field [m/s] read by the Normal scattering events in the hydrodynamic mode"""
 
     def __init__(self, u_x, u_y, u_z):
         self.u_x = u_x
@@ -130,7 +125,7 @@ class ThermalMaps(Maps):
         self.effective_thermal_conductivity[:, 0] *= self.timesteps_per_timeframe * cf.timestep * 1e9
         self.material_thermal_conductivity[:, 0] = self.effective_thermal_conductivity[:, 0]
 
-        # Calculate the volumes [m^3] and other parameters (need to be corrected with volume of the holes):
+        # Calculate the volumes [m^3]:
         self.vol_cell_y = cf.length * cf.thickness * cf.width / cf.number_of_pixels_y
         self.vol_cell_x = cf.length * cf.thickness * cf.width / cf.number_of_pixels_x
         self.vol_pixel =  cf.length * cf.thickness * cf.width / (cf.number_of_pixels_x * cf.number_of_pixels_y)
@@ -140,18 +135,14 @@ class ThermalMaps(Maps):
         self.vol_pixel_correction_per_row = np.mean(self.vol_pixel_ratio, axis=1)
         self.vol_pixel_correction_per_column = np.mean(self.vol_pixel_ratio, axis=0)
 
-        # Depth band (rows of the map) over which the lateral temperature profile is
-        # accumulated, from TEMPERATURE_PROFILE_X_RANGE as a fraction of the length. The
-        # default (0, 1) averages the whole sample; a narrow band near one face reproduces a
-        # measurement that only probes that depth, such as a buried sensor layer. The cell
-        # volume is reduced to match the band, so the profile stays a temperature.
+        # Range of rows over which the lateral temperature profile is accumulated (TEMPERATURE_PROFILE_X_RANGE):
         self.profile_x_row_start = int(cf.temperature_profile_x_range[0] * cf.number_of_pixels_y)
         self.profile_x_row_end = max(int(cf.temperature_profile_x_range[1] * cf.number_of_pixels_y),
                                      self.profile_x_row_start + 1)
         band_fraction = (self.profile_x_row_end - self.profile_x_row_start) / cf.number_of_pixels_y
         self.vol_cell_x_band = self.vol_cell_x * band_fraction
 
-        # Crystal-momentum density maps for the hydrodynamic (Poiseuille) drift field.
+        # Crystal momentum density maps for the drift field in the hydrodynamic mode:
         self.record_momentum = cf.phonon_hydrodynamic
         if self.record_momentum:
             self.crystal_momentum_map_x = np.zeros((cf.number_of_pixels_y, cf.number_of_pixels_x))
@@ -176,18 +167,12 @@ class ThermalMaps(Maps):
 
     def add_energy_to_maps(self, pt, timestep_number, material):
         """
-        Register the phonon in the pixel corresponding to its current position at certain timestep
-        and adds it to thermal maps and profiles.
-        Note that in case of temperature and heat flux profiles, phonon is registered not at
-        its current timestep number but at a virtual timestep which is current time + first timestep.
-        This first time step is unique for each phonon. This is done to simulate more relistic continious heat flow.
+        Record the phonon in the pixel of its position in the thermal maps and profiles.
+        In the profiles, the phonon is recorded at its virtual timestep, i.e. the current timestep
+        plus its random first timestep, which simulates a continuous heat flow.
         """
 
-        # The phonon is recorded at the middle of the step it is about to make, not at its start.
-        # A sample stands for the whole step, and the start of the step is a first-order (left
-        # rectangle) rule: in a temperature gradient it undercounts the heat flux by a fraction
-        # step / (2 * MFP), which made the Fourier kappa low by -10% at MFP/step = 5. The midpoint
-        # is second-order accurate, so the bias disappears (tests/test_end_to_end.py, gray medium):
+        # The phonon is recorded at the middle of its step, which is second-order accurate:
         d_x, d_y, _ = freepaths.move.step(pt.theta, pt.phi, pt.speed, cf.timestep)
         x = pt.x + d_x / 2
         y = pt.y + d_y / 2
@@ -208,21 +193,14 @@ class ThermalMaps(Maps):
             if vol_pixel_correction == 0 and cf.ignore_faulty_particles:
                 return
 
-            # Record energy [J] and heat flux [W/s/m^2] of this phonon into the pixel of thermal map.
-            # Particles are equal-energy deviational bundles (Peraud & Hadjiconstantinou,
-            # PRB 84, 205331 (2011)): the deposited weight must not depend on the current frequency,
-            # so that the ensemble energy is conserved when frequencies are re-drawn. The absolute
-            # value cancels in the thermal conductivity; k_B*T is used as a natural scale.
+            # Record energy and heat flux of this phonon. Particles are equal-energy bundles,
+            # with an arbitrary energy that cancels in the thermal conductivity:
             energy = k_B * cf.temp
             self.thermal_map[index_y, index_x] += energy
             self.heat_flux_map_x[index_y, index_x] += energy * sin(pt.theta) * abs(cos(pt.phi)) * pt.speed / self.vol_pixel
             self.heat_flux_map_y[index_y, index_x] += energy * cos(pt.theta) * abs(cos(pt.phi)) * pt.speed / self.vol_pixel
 
-            # Crystal-momentum density: a deviational bundle of energy dE in mode (branch, omega)
-            # represents dE/(hbar*omega) phonons, each carrying crystal momentum hbar*k along the
-            # propagation direction, so it deposits p = dE*(k/omega)*d_hat (Peraud-bundle weighting).
-            # The energy factor is the same constant as above, so it cancels when the drift velocity
-            # is formed as the ratio to the thermal map (calculate_drift_velocity).
+            # Crystal momentum of the bundle, E * k / omega along its direction:
             if self.record_momentum:
                 cos_phi = abs(cos(pt.phi))
                 k_over_omega = pt.k / (2 * np.pi * pt.f)
@@ -234,21 +212,15 @@ class ThermalMaps(Maps):
             # Calculate to which timeframe this timestep belongs:
             timeframe_number = (pt.first_timestep + timestep_number) // self.timesteps_per_timeframe
 
-            # Record temperature and heat flux into the corresponding time segment.
-            # Temperature uses the dispersion-only volumetric heat capacity, self-consistent
-            # with the dispersion-based phonon sampling (it counts only the branches present in
-            # the tabulated dispersion, matching how energy is deposited and sampled):
+            # Record temperature and heat flux into the corresponding time segment,
+            # with the heat capacity of the tabulated dispersion:
             volumetric_heat_capacity = material.dispersion_heat_capacity
             if timeframe_number < cf.number_of_timeframes and vol_pixel_correction_y != 0:
                 self.effective_heat_flux_profile_y[index_y, timeframe_number] += energy * cos(pt.theta) * abs(cos(pt.phi)) * pt.speed / self.vol_cell_y
                 self.material_heat_flux_profile_y[index_y, timeframe_number] += energy * cos(pt.theta) * abs(cos(pt.phi)) * pt.speed / self.vol_cell_y / vol_pixel_correction_y
                 self.temperature_profile_y[index_y, timeframe_number] += energy / volumetric_heat_capacity / self.vol_cell_y / vol_pixel_correction_y
 
-            # Lateral (x-resolved) temperature profile, the transpose of the y profile above.
-            # Needed whenever the gradient of interest runs across the sample rather than along
-            # it - e.g. heat spreading sideways from a line heater on one face, where the y
-            # profile (which averages over x) cannot resolve the quantity being measured.
-            # Kept as a separate guard because a column can be fully empty while its row is not.
+            # Lateral temperature profile:
             if (timeframe_number < cf.number_of_timeframes and vol_pixel_correction_x != 0
                     and self.profile_x_row_start <= index_y < self.profile_x_row_end):
                 self.temperature_profile_x[index_x, timeframe_number] += energy / volumetric_heat_capacity / self.vol_cell_x_band / vol_pixel_correction_x
@@ -259,16 +231,7 @@ class ThermalMaps(Maps):
         self.heat_flux_map_xy += np.sqrt(self.heat_flux_map_x**2 + self.heat_flux_map_y**2)
 
     def calculate_drift_velocity(self, material):
-        """
-        Derive the phonon drift-velocity field u(r) [m/s] from the accumulated
-        crystal-momentum maps, in the linearized displaced-Bose-Einstein picture:
-            u_alpha = 3 * (P_alpha / e) / <(k/omega)^2>_C ,
-        where P_alpha / e = crystal_momentum_map_alpha / thermal_map is the crystal-
-        momentum density per unit deposited energy (temperature, volume and sample count
-        cancel), and <(k/omega)^2>_C is the material's heat-capacity-weighted mean inverse
-        squared phase velocity (Material.mean_inverse_phase_velocity_sq). Empty pixels
-        (no deposited energy) get u = 0.
-        """
+        """Drift velocity u = 3 * (P / e) / <(k/omega)^2> [m/s] from the crystal momentum and energy maps"""
         if not self.record_momentum:
             return
         inv_vp2 = material.mean_inverse_phase_velocity_sq()
@@ -292,18 +255,13 @@ class ThermalMaps(Maps):
         # For each time interval calculate the thermal conductivity:
         for timeframe_number in range(cf.number_of_timeframes):
 
-            # ATTENTION: This only works when the hot side is at the bottom or top.
-            # We need to improve the d_T calculation so that the gradient is calculated
-            # from hot to cold in any direction.
-
-            # Temperature gradient obtained by linear fit of T(y):
+            # Temperature gradient along y by a linear fit of T(y), so the hot side must be at the bottom or top:
             coordinates_y = np.arange(cf.number_of_pixels_y) * cf.length / cf.number_of_pixels_y
             slope, _ = np.polyfit(coordinates_y[fit_start:fit_end],
                                   self.temperature_profile_y[fit_start:fit_end, timeframe_number], 1)
             grad_T = -slope
 
-            # Average heat flux over the same range (always skip first pixel — it has a spurious
-            # spike due to rethermalization being applied before map recording in the time-step loop):
+            # Average heat flux over the same range, skipping the first pixel next to the hot side:
             flux_start = max(fit_start, 1)
             J_effective = np.mean(self.effective_heat_flux_profile_y[flux_start:fit_end, timeframe_number])
             J_material = np.mean(self.material_heat_flux_profile_y[flux_start:fit_end, timeframe_number])
@@ -317,8 +275,7 @@ class ThermalMaps(Maps):
         self.av_effective_thermal_conductivity = np.mean(self.effective_thermal_conductivity[cf.number_of_stabilization_timeframes:, 1])
         self.av_material_thermal_conductivity = np.mean(self.material_thermal_conductivity[cf.number_of_stabilization_timeframes:, 1])
 
-        # Reported uncertainty combines std of kappa across the steady-state timeframes and
-        # the fit uncertainty, i.e. how poorly a straight line describes T(y).
+        # Uncertainty from the spread over the timeframes and from the linear fit of T(y):
         std_eff = np.std(self.effective_thermal_conductivity[cf.number_of_stabilization_timeframes:, 1])
         std_mat = np.std(self.material_thermal_conductivity[cf.number_of_stabilization_timeframes:, 1])
 
@@ -373,10 +330,7 @@ class ThermalMaps(Maps):
         np.savetxt("Data/Heat flux map x.csv", self.heat_flux_map_x, fmt='%1.2e', delimiter=",", encoding='utf-8')
         np.savetxt("Data/Heat flux map y.csv", self.heat_flux_map_y, fmt='%1.2e', delimiter=",", encoding='utf-8')
 
-        # Hydrodynamic drift-velocity field u(r) [m/s] and its cross-width profile.
-        # The transport-direction drift u_y averaged over the middle of the length, plotted
-        # vs the width coordinate x, is the phonon-Poiseuille signature (parabolic across
-        # the channel in the hydrodynamic regime, flat/plug-like in the diffusive one).
+        # Drift velocity maps and the cross-width profile of u_y in the middle of the length:
         if self.record_momentum and hasattr(self, "drift_velocity_y"):
             np.savetxt("Data/Drift velocity map x.csv", self.drift_velocity_x, fmt='%1.3e', delimiter=",", encoding='utf-8')
             np.savetxt("Data/Drift velocity map y.csv", self.drift_velocity_y, fmt='%1.3e', delimiter=",", encoding='utf-8')
@@ -400,8 +354,6 @@ class ThermalMaps(Maps):
             'temperature_profile_y': self.temperature_profile_y,
             'temperature_profile_x': self.temperature_profile_x,
         }
-        # Crystal-momentum maps are summed across workers by the parent read_data (both
-        # sides allocate them, since record_momentum comes from the same config flag):
         if self.record_momentum:
             data['crystal_momentum_map_x'] = self.crystal_momentum_map_x
             data['crystal_momentum_map_y'] = self.crystal_momentum_map_y

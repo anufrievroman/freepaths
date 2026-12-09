@@ -5,7 +5,13 @@ import matplotlib.pyplot as plt
 from scipy.constants import electron_volt, k as k_B
 
 from freepaths.config import cf
-from freepaths.materials import get_media_class
+from freepaths.materials import create_material
+
+
+def reported_fermi_level():
+    """Fermi level [J] at which the results are reported"""
+    material = create_material(cf.media, cf.temp, fermi_level=cf.media_fermi_level)
+    return getattr(material, "fermi_level", None) or cf.media_fermi_level or 0.0
 
 
 def interpolate_property(energy_levels: np.ndarray,
@@ -38,7 +44,6 @@ def plot_transport_function():
     e1, tdf1, tdf2 = np.genfromtxt(
         "Data/Transport distribution function.csv",
         unpack=True, delimiter=',', usecols=(0, 1, 2), skip_header=1)
-    e2 = e1
 
     x  = e1 * 1e3 / electron_volt       # Energy in meV
     y1 = tdf1 * electron_volt * 1e-25   # MC TDF in 10^25 m^-1 s^-1 eV^-1
@@ -89,19 +94,19 @@ def mark_band_edge(ax):
 
 def plot_electron_conductivity():
     """Plot electron conductivity vs Fermi level (Priyadarshi et al. 2023, Eq. 4)."""
-    material = get_media_class(cf.media)(cf.temp, fermi_level=cf.media_fermi_level)
+    material_fermi_level = reported_fermi_level()
     fermi_levels, conductivity, true_conductivity = np.genfromtxt(
         "Data/Electron conductivity.csv", unpack=True, delimiter=',', usecols=(0, 1, 2), skip_header=1)
 
-    material_conductivity = interpolate_property(fermi_levels, conductivity, material.fermi_level)
+    material_conductivity = interpolate_property(fermi_levels, conductivity, material_fermi_level)
 
     fig, ax = plt.subplots()
     mark_band_edge(ax)
     ax.axhline(y=material_conductivity * 1e-3, color='gray', linestyle='--', linewidth=1, zorder=1,
                label=f"σ = {material_conductivity * 1e-3:.2f} kS/m "
                      f"({material_conductivity / 100:.2f} $\\Omega^{{-1}}$cm$^{{-1}}$) "
-                     f"at {material.fermi_level * 1e3 / electron_volt:.2e} meV")
-    ax.axvline(x=material.fermi_level * 1e3 / electron_volt, color='gray', linestyle='--', linewidth=1, zorder=1)
+                     f"at {material_fermi_level * 1e3 / electron_volt:.2e} meV")
+    ax.axvline(x=material_fermi_level * 1e3 / electron_volt, color='gray', linestyle='--', linewidth=1, zorder=1)
     ax.plot(fermi_levels * 1e3 / electron_volt, true_conductivity * 1e-3,
             '--', c='deeppink', linewidth=0.8, label="BTE", zorder=2)
     ax.plot(fermi_levels * 1e3 / electron_volt, conductivity * 1e-3,
@@ -116,17 +121,17 @@ def plot_electron_conductivity():
 
 def plot_seebeck_coefficient():
     """Plot Seebeck coefficient vs Fermi level (Priyadarshi et al. 2023, Eq. 5)."""
-    material = get_media_class(cf.media)(cf.temp, fermi_level=cf.media_fermi_level)
+    material_fermi_level = reported_fermi_level()
     fermi_levels, seebeck, true_seebeck = np.genfromtxt(
         "Data/Seebeck coefficient.csv", unpack=True, delimiter=',', usecols=(0, 1, 2), skip_header=1)
 
-    material_seebeck = abs(interpolate_property(fermi_levels, seebeck, material.fermi_level) * 1e3)
+    material_seebeck = abs(interpolate_property(fermi_levels, seebeck, material_fermi_level) * 1e3)
 
     fig, ax = plt.subplots()
     mark_band_edge(ax)
     ax.axhline(y=material_seebeck, color='gray', linestyle='--', linewidth=1, zorder=1,
-               label=f"|S| = {material_seebeck:.2f} mV/K at {material.fermi_level * 1e3 / electron_volt:.2e} meV")
-    ax.axvline(x=material.fermi_level * 1e3 / electron_volt, color='gray', linestyle='--', linewidth=1, zorder=1)
+               label=f"|S| = {material_seebeck:.2f} mV/K at {material_fermi_level * 1e3 / electron_volt:.2e} meV")
+    ax.axvline(x=material_fermi_level * 1e3 / electron_volt, color='gray', linestyle='--', linewidth=1, zorder=1)
     ax.plot(fermi_levels * 1e3 / electron_volt, np.abs(true_seebeck) * 1e3,
             '--', c='deeppink', linewidth=0.8, label="BTE", zorder=2)
     ax.plot(fermi_levels * 1e3 / electron_volt, np.abs(seebeck) * 1e3,
@@ -141,17 +146,17 @@ def plot_seebeck_coefficient():
 
 def plot_power_factor():
     """Plot thermoelectric power factor vs Fermi level (Priyadarshi et al. 2023, Eq. 6)."""
-    material = get_media_class(cf.media)(cf.temp, fermi_level=cf.media_fermi_level)
+    material_fermi_level = reported_fermi_level()
     fermi_levels, power_factor, true_power_factor = np.genfromtxt(
         "Data/Power factor.csv", unpack=True, delimiter=',', usecols=(0, 1, 2), skip_header=1)
 
-    material_pf = interpolate_property(fermi_levels, power_factor, material.fermi_level) * 1e3
+    material_pf = interpolate_property(fermi_levels, power_factor, material_fermi_level) * 1e3
 
     fig, ax = plt.subplots()
     mark_band_edge(ax)
     ax.axhline(y=material_pf, color='gray', linestyle='--', linewidth=1, zorder=1,
-               label=f"PF = {material_pf:.2f} mW/m·K² at {material.fermi_level * 1e3 / electron_volt:.2e} meV")
-    ax.axvline(x=material.fermi_level * 1e3 / electron_volt, color='gray', linestyle='--', linewidth=1, zorder=1)
+               label=f"PF = {material_pf:.2f} mW/m·K² at {material_fermi_level * 1e3 / electron_volt:.2e} meV")
+    ax.axvline(x=material_fermi_level * 1e3 / electron_volt, color='gray', linestyle='--', linewidth=1, zorder=1)
     ax.plot(fermi_levels * 1e3 / electron_volt, true_power_factor * 1e3,
             '--', c='deeppink', linewidth=0.8, label="BTE", zorder=2)
     ax.plot(fermi_levels * 1e3 / electron_volt, power_factor * 1e3,
@@ -166,7 +171,6 @@ def plot_power_factor():
 
 def plot_mapping_constant():
     """Plot the mapping constant C vs Fermi level."""
-    material = get_media_class(cf.media)(cf.temp, fermi_level=cf.media_fermi_level)
     fermi_level, mapping_constant = np.genfromtxt(
         "Data/Mapping constant.csv", unpack=True, delimiter=',', usecols=(0, 1), skip_header=1)
 
@@ -186,16 +190,16 @@ def plot_mapping_constant():
 
 def plot_electron_thermal_conductivity():
     """Plot electronic thermal conductivity vs Fermi level (Priyadarshi et al. 2023, Eq. 7)."""
-    material = get_media_class(cf.media)(cf.temp, fermi_level=cf.media_fermi_level)
+    material_fermi_level = reported_fermi_level()
     fermi_level, thermal_conductivity, true_thermal_conductivity = np.genfromtxt(
         "Data/Thermal conductivity el.csv", unpack=True, delimiter=',', usecols=(0, 1, 2), skip_header=1)
 
-    material_kappa = interpolate_property(fermi_level, thermal_conductivity, material.fermi_level)
+    material_kappa = interpolate_property(fermi_level, thermal_conductivity, material_fermi_level)
 
     fig, ax = plt.subplots()
     ax.axhline(y=material_kappa, color='gray', linestyle='--', linewidth=1,
-               label=f"κ_e = {material_kappa:.4f} W/m·K at {material.fermi_level * 1e3 / electron_volt:.2e} meV")
-    ax.axvline(x=material.fermi_level * 1e3 / electron_volt, color='gray', linestyle='--', linewidth=1)
+               label=f"κ_e = {material_kappa:.4f} W/m·K at {material_fermi_level * 1e3 / electron_volt:.2e} meV")
+    ax.axvline(x=material_fermi_level * 1e3 / electron_volt, color='gray', linestyle='--', linewidth=1)
     ax.plot(fermi_level * 1e3 / electron_volt, true_thermal_conductivity,
             '--', c='deeppink', linewidth=0.8, label="BTE", zorder=2)
     ax.plot(fermi_level * 1e3 / electron_volt, thermal_conductivity,
@@ -213,17 +217,17 @@ def plot_zt():
     import os
     if not os.path.isfile("Data/ZT.csv"):
         return
-    material = get_media_class(cf.media)(cf.temp, fermi_level=cf.media_fermi_level)
+    material_fermi_level = reported_fermi_level()
     fermi_levels, zt = np.genfromtxt(
         "Data/ZT.csv", unpack=True, delimiter=',', usecols=(0, 1), skip_header=1)
 
-    material_zt = interpolate_property(fermi_levels, zt, material.fermi_level)
+    material_zt = interpolate_property(fermi_levels, zt, material_fermi_level)
 
     fig, ax = plt.subplots()
     mark_band_edge(ax)
     ax.axhline(y=material_zt, color='gray', linestyle='--', linewidth=1, zorder=1,
-               label=f"ZT = {material_zt:.4f} at {material.fermi_level * 1e3 / electron_volt:.2e} meV")
-    ax.axvline(x=material.fermi_level * 1e3 / electron_volt, color='gray', linestyle='--', linewidth=1, zorder=1)
+               label=f"ZT = {material_zt:.4f} at {material_fermi_level * 1e3 / electron_volt:.2e} meV")
+    ax.axvline(x=material_fermi_level * 1e3 / electron_volt, color='gray', linestyle='--', linewidth=1, zorder=1)
     ax.plot(fermi_levels * 1e3 / electron_volt, zt,
             'o', markersize=3, c='royalblue', linewidth=0.8, label="MC", zorder=3)
     ax.set_xlabel('Fermi level (meV)')

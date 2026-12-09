@@ -1,4 +1,4 @@
-"""Module that calculates and outputs vaious plots and distributions from the saved files"""
+"""Module that calculates and outputs various plots and distributions from the saved files"""
 
 import logging
 import numpy as np
@@ -12,9 +12,8 @@ from freepaths.config import cf
 from freepaths.options import SimulationMode
 from freepaths.materials import create_material
 from freepaths.output_structure import draw_structure_top_view, draw_structure_side_view
-import matplotlib.pyplot as plt
 import matplotlib as mpl
-mpl.rcParams['pdf.compression'] = 9   # compresse PDF flux
+mpl.rcParams['pdf.compression'] = 9
 
 
 # Style of the plots:
@@ -22,10 +21,8 @@ all_fonts = font_manager.get_font_names()
 if 'Arial' in all_fonts:
     plt.rcParams['font.family'] = 'Arial'
 else:
-    # Use a generic font or specify multiple options
     logging.warning("Arial font not available. Falling back on default sans-serif font")
     plt.rcParams['font.family'] = ['sans-serif']
-plt.rcParams['axes.titlesize'] = 10
 plt.rcParams['axes.labelsize'] = 10
 plt.rcParams['axes.titlesize'] = 8
 plt.rcParams['lines.linewidth'] = 1.0
@@ -93,16 +90,9 @@ def launch_exit_frequency_distribution_calculation(number_of_nodes):
 
 
 def wavelength_distribution_calculation(number_of_nodes):
-    """Calculate particle wavelength distribution, lam = 2*pi/k (see Phonon.wavelength)"""
-    try:
-        wavevectors = np.loadtxt("Data/All wavevectors.csv", encoding='utf-8')
-        wavelengths = 2 * np.pi / wavevectors
-    except OSError:
-        # Result folders written before the wavevector was recorded: fall back to the old
-        # v_g/f estimate, which underestimates the wavelength away from the Gamma point.
-        frequencies = np.loadtxt("Data/All final frequencies.csv", encoding='utf-8')
-        speeds = np.loadtxt("Data/All group velocities.csv", encoding='utf-8')
-        wavelengths = speeds / frequencies
+    """Calculate particle wavelength distribution, 2*pi/k"""
+    wavevectors = np.loadtxt("Data/All wavevectors.csv", encoding='utf-8')
+    wavelengths = 2 * np.pi / wavevectors
     data_range = np.amax(wavelengths)
     distribution = np.zeros((number_of_nodes, 2))
     distribution[:, 0] = np.linspace(0, data_range, number_of_nodes)
@@ -111,7 +101,7 @@ def wavelength_distribution_calculation(number_of_nodes):
 
 
 def cumulative_conductivity_calculation():
-    """Calculate cumulative function of thermal conductivity vs mean freee path"""
+    """Calculate cumulative function of thermal conductivity vs mean free path"""
     mfp = np.loadtxt("Data/All mean free paths.csv", encoding='utf-8')
     kappa = np.loadtxt("Data/All thermal conductivities.csv", encoding='utf-8')
     sorted_indices = np.argsort(mfp)
@@ -128,7 +118,6 @@ def plot_cumulative_thermal_conductivity(mode):
     mfp, kappa = cumulative_conductivity_calculation()
 
     # Columns: K_material, porosity, Eucken factor, K_effective
-    # (older files contain a single value, which is then the material one):
     kappa_data = np.atleast_1d(np.genfromtxt("Data/Thermal conductivity from MFP.csv",
                                              delimiter=',', skip_header=1)).flatten()
     total_kappa = kappa_data[0]
@@ -137,7 +126,7 @@ def plot_cumulative_thermal_conductivity(mode):
     ax.plot(mfp * 1e6, kappa, 'royalblue')
     ax.axhline(total_kappa, color='royalblue', linestyle='--', linewidth=1,
                label=f'κ$_{{mat}}$ = {total_kappa:.2f} W/m·K')
-    if len(kappa_data) == 4 and kappa_data[1] > 0:
+    if kappa_data[1] > 0:
         ax.axhline(kappa_data[3], color='deeppink', linestyle='--', linewidth=1,
                    label=f'κ$_{{eff}}$ = {kappa_data[3]:.2f} W/m·K (Eucken)')
     ax.set_xlabel('Mean free path (μm)')
@@ -239,7 +228,7 @@ def plot_wavelength_distribution():
 
 
 def plot_travel_time_distribution():
-    """Plot distribution of wavelength"""
+    """Plot distribution of travel times"""
     travel_time_distribution = distribution_calculation("Data/All travel times.csv", None, cf.number_of_nodes)
     fig, ax = plt.subplots()
     x = travel_time_distribution[:, 0] * 1e9
@@ -282,19 +271,9 @@ def plot_scattering_rate_vs_frequency():
     scattering_rates = speeds[mask] / mfps[mask]
     f_masked = frequencies[mask]
 
-    # Per-channel MC rates and per-phonon branch index written by GeneralData in
-    # MFP-sampling mode (internal + boundary ≈ total). Optional so the plot still
-    # works on older result folders:
-    internal_rates = boundary_rates = branches = None
-    try:
-        internal_rates = np.loadtxt("Data/All internal scattering rates.csv")
-        boundary_rates = np.loadtxt("Data/All boundary scattering rates.csv")
-    except OSError:
-        pass
-    try:
-        branches = np.atleast_1d(np.loadtxt("Data/All branches.csv")).astype(int)
-    except OSError:
-        pass
+    internal_rates = np.loadtxt("Data/All internal scattering rates.csv")
+    boundary_rates = np.loadtxt("Data/All boundary scattering rates.csv")
+    branches = np.atleast_1d(np.loadtxt("Data/All branches.csv")).astype(int)
 
     # Theoretical internal scattering rate from material model:
     material = create_material(cf.media, cf.temp,
@@ -313,56 +292,46 @@ def plot_scattering_rate_vs_frequency():
     channel_alphas = [0.9, 0.6, 0.5]
 
     fig, ax = plt.subplots()
-    have_channels = internal_rates is not None and boundary_rates is not None
 
-    if branches is not None and have_channels:
-        # Branch-resolved: branch -> color, channel -> marker shape + alpha.
-        br = branches[mask]
-        intr, bnd = internal_rates[mask], boundary_rates[mask]
-        present = [b for b in range(len(branch_names)) if np.any(br == b)]
-        for b in present:
-            sel = br == b
-            color = branch_colors[b % 4]
-            fx = f_masked[sel] * 1e-12
-            channel_data = [scattering_rates[sel], bnd[sel], intr[sel]]
-            for cdata, marker, alpha in zip(channel_data, channel_markers, channel_alphas):
-                ax.scatter(fx, cdata * 1e-9, s=8, marker=marker, color=color,
-                           alpha=alpha, linewidths=0)
+    # Branch-resolved: branch -> color, channel -> marker shape + alpha.
+    br = branches[mask]
+    intr, bnd = internal_rates[mask], boundary_rates[mask]
+    present = [b for b in range(len(branch_names)) if np.any(br == b)]
+    for b in present:
+        sel = br == b
+        color = branch_colors[b % 4]
+        fx = f_masked[sel] * 1e-12
+        channel_data = [scattering_rates[sel], bnd[sel], intr[sel]]
+        for cdata, marker, alpha in zip(channel_data, channel_markers, channel_alphas):
+            ax.scatter(fx, cdata * 1e-9, s=8, marker=marker, color=color,
+                       alpha=alpha, linewidths=0)
 
-        # Two proxy legends: branch (color), channel (marker shape):
-        branch_handles = [Line2D([], [], linestyle='None', marker='o', markersize=4,
-                                 markerfacecolor=branch_colors[b % 4],
-                                 markeredgecolor=branch_colors[b % 4], label=branch_names[b]) for b in present]
-        branch_handles.append(Line2D([], [], color='gray', linestyle='--', label='Internal (Theory)'))
-        channel_handles = [Line2D([], [], linestyle='None', marker=m, markersize=4,
-                                  markerfacecolor='gray', markeredgecolor='gray', label=n)
-                           for m, n in zip(channel_markers, channel_names)]
-        # Two horizontal legends side by side above the axes (branch on the left,
-        # channel on the right), clear of the data:
-        leg1 = ax.legend(handles=branch_handles, loc='lower left', bbox_to_anchor=(0, 1.02),
-                         ncol=len(branch_handles), fontsize=5.5, title='Branch', title_fontsize=6,
-                         columnspacing=0.8, handletextpad=0.3)
-        ax.add_artist(leg1)
-        ax.legend(handles=channel_handles, loc='lower right', bbox_to_anchor=(1, 1.02),
-                  ncol=len(channel_handles), fontsize=5.5, title='Channel', title_fontsize=6,
-                  columnspacing=0.8, handletextpad=0.3)
+    # Two proxy legends: branch (color), channel (marker shape):
+    branch_handles = [Line2D([], [], linestyle='None', marker='o', markersize=4,
+                             markerfacecolor=branch_colors[b % 4],
+                             markeredgecolor=branch_colors[b % 4], label=branch_names[b]) for b in present]
+    branch_handles.append(Line2D([], [], color='gray', linestyle='--', label='Internal (Theory)'))
+    channel_handles = [Line2D([], [], linestyle='None', marker=m, markersize=4,
+                              markerfacecolor='gray', markeredgecolor='gray', label=n)
+                       for m, n in zip(channel_markers, channel_names)]
+    # Two horizontal legends side by side above the axes (branch on the left,
+    # channel on the right), clear of the data:
+    leg1 = ax.legend(handles=branch_handles, loc='lower left', bbox_to_anchor=(0, 1.02),
+                     ncol=len(branch_handles), fontsize=5.5, title='Branch', title_fontsize=6,
+                     columnspacing=0.8, handletextpad=0.3)
+    ax.add_artist(leg1)
+    ax.legend(handles=channel_handles, loc='lower right', bbox_to_anchor=(1, 1.02),
+              ncol=len(channel_handles), fontsize=5.5, title='Channel', title_fontsize=6,
+              columnspacing=0.8, handletextpad=0.3)
 
-        # Consolidated CSV in long format, sorted by (branch, frequency):
-        order = np.lexsort((f_masked, br))
-        legend = ", ".join(f"{i}={name}" for i, name in enumerate(branch_names))
-        spectra = np.column_stack((br, f_masked, scattering_rates, intr, bnd))[order]
-        np.savetxt("Data/Distribution of scattering rates.csv", spectra,
-                   fmt=['%d', '%2.4e', '%2.4e', '%2.4e', '%2.4e'], delimiter=',',
-                   header=f"branch ({legend}), f [Hz], Total (MC) [1/s], "
-                          "Internal (MC) [1/s], Boundary (MC) [1/s]", encoding='utf-8')
-    else:
-        # Fallback for older result folders without branch/channel data: total only.
-        ax.plot(f_masked * 1e-12, scattering_rates * 1e-9, '.', markersize=2, c='black', label='Total (MC)')
-        ax.legend(fontsize=7)
-        order = np.argsort(f_masked)
-        np.savetxt("Data/Distribution of scattering rates.csv",
-                   np.column_stack((f_masked, scattering_rates))[order],
-                   fmt='%2.4e', delimiter=',', header="f [Hz], Total (MC) [1/s]", encoding='utf-8')
+    # Consolidated CSV in long format, sorted by (branch, frequency):
+    order = np.lexsort((f_masked, br))
+    legend = ", ".join(f"{i}={name}" for i, name in enumerate(branch_names))
+    spectra = np.column_stack((br, f_masked, scattering_rates, intr, bnd))[order]
+    np.savetxt("Data/Distribution of scattering rates.csv", spectra,
+               fmt=['%d', '%2.4e', '%2.4e', '%2.4e', '%2.4e'], delimiter=',',
+               header=f"branch ({legend}), f [Hz], Total (MC) [1/s], "
+                      "Internal (MC) [1/s], Boundary (MC) [1/s]", encoding='utf-8')
 
     ax.plot(f_range * 1e-12, 1e-9 / tau_internal, '--', linewidth=0.8, c='gray')
     ax.set_xlabel('Frequency (THz)')
@@ -512,7 +481,6 @@ def plot_thermal_map():
     plt.close(fig)
 
 
-
 def plot_heat_flux_map(file, label, units="a.u."):
     """Plot heat flux map as color map"""
     fig = plt.figure()
@@ -563,7 +531,6 @@ def plot_trajectories():
     for patch in patches:
         ax.add_patch(patch)
 
-
     # Draw paths:
     for index in range(cf.output_trajectories_of_first):
         x_coordinates = np.trim_zeros(data[:, 3 * index], trim='b')
@@ -574,8 +541,7 @@ def plot_trajectories():
     # Set labels:
     ax.set_xlabel('X (μm)')
     ax.set_ylabel('Y (μm)')
-    # ax.set_aspect('equal', 'datalim') #remove this to adapt x and y limit
-    ax.set_aspect('equal') #remove this to adapt x and y limit
+    ax.set_aspect('equal')
     ax.set_xlim(0.8*-cf.width*1e6, 0.8*cf.width*1e6)
     ax.set_ylim(0, cf.length*1e6)
     fig.savefig("Particle paths XY.pdf", dpi=600, format='pdf', bbox_inches="tight")
@@ -667,7 +633,6 @@ def plot_structure():
     # Set labels:
     ax.set_xlabel('X (μm)')
     ax.set_ylabel('Y (μm)')
-    # ax.set_aspect('equal', 'datalim')
     ax.set_aspect('equal')
     ax.set_xlim(0.8*-cf.width*1e6, 0.8*cf.width*1e6)
     ax.set_ylim(0, cf.length*1e6)
@@ -708,9 +673,7 @@ def plot_material_properties():
     ax.set_ylim(bottom=0)
     ax.set_xlim(left=0)
 
-    # Add material properties. The heat capacity shown is the dispersion-only C_v used for the
-    # temperature-profile conversion in maps.py (it counts only the tabulated dispersion
-    # branches, self-consistent with the dispersion-based sampling):
+    # Add material properties:
     heat_capacity = material.dispersion_heat_capacity / material.density
     ax.set_title(f'{material.name},  T = {cf.temp} K,  C$_v$ (dispersion-only) = {heat_capacity:.3f} J/kg·K,  ρ = {material.density} kg/m³', color="grey")
 

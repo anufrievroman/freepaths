@@ -62,26 +62,17 @@ class GeneralData(Data):
         self.hole_diff_scattering_angles = []
         self.hole_spec_scattering_angles = []
         self.free_paths = []
-        # Last-known frequency of each particle, paired with group_velocities below
-        # (used for the frequency-velocity/MFP correlation plots, not a true launch value):
         self.final_frequencies = []
         self.initial_energies = []
         self.group_velocities = []
-        # Wavevector of each particle, row-aligned with final_frequencies/group_velocities.
-        # Recorded separately because k cannot be recovered from f and v_g on a curved
-        # dispersion, and the physical wavelength is 2*pi/k (see Phonon.wavelength):
         self.wavevectors = []
         self.travel_times = []
         self.mean_free_paths = []
         self.thermal_conductivity = []
-        # Per-phonon internal and boundary scattering rates (MFP-sampling mode only),
-        # the two channels of the total rate v/MFP resolved as a function of frequency:
         self.internal_scattering_rates = []
         self.boundary_scattering_rates = []
-        # Per-phonon dispersion branch index (0=LA, 1=TA1, 2=TA2, ...). In MFP-sampling
-        # mode each phonon keeps its launch branch (no rethermalization), so this lets the
-        # scattering-rate spectra be resolved per branch. Row-aligned with the arrays above.
         self.branches = []
+
     def save_particle_data(self, pt, mode=None):
         """Add information about the particle to the dataset"""
         from freepaths.options import SimulationMode
@@ -113,11 +104,11 @@ class GeneralData(Data):
             self.boundary_scattering_rates.append(flight.boundary_scattering_rate)
 
     def write_into_files(self, mode=None):
+        """Write all the data into files"""
         import os
         from freepaths.options import SimulationMode
         if not os.path.exists("Data"):
             os.makedirs("Data")
-        """Write all the data into files"""
         if not cf.low_memory_usage:
             np.savetxt("Data/All free paths.csv", self.free_paths, fmt='%2.4e', header="L [m]", encoding='utf-8')
         if mode is SimulationMode.ELECTRON:
@@ -141,6 +132,7 @@ class GeneralData(Data):
             np.savetxt("Data/All internal scattering rates.csv", self.internal_scattering_rates, fmt='%2.4e', header="1/tau_internal [1/s]", encoding='utf-8')
             np.savetxt("Data/All boundary scattering rates.csv", self.boundary_scattering_rates, fmt='%2.4e', header="1/tau_boundary [1/s]", encoding='utf-8')
             np.savetxt("Data/All branches.csv", self.branches, fmt='%d', header="Branch index (0=LA, 1=TA1, 2=TA2)", encoding='utf-8')
+
     def dump_data(self):
         """Return data of a process in the form of a dictionary to be attached to the global data"""
         return {
@@ -166,15 +158,8 @@ class GeneralData(Data):
 
 class SpecularityData(Data):
     """
-    Running sums behind the specular scattering probability report (MFP-sampling mode).
-
-    The reported kappa-weighted specularity is a weighted mean over modes,
-    sum(kappa_i * f_i) / sum(kappa_i) with f_i = specular_i / (specular_i + diffuse_i),
-    so it accumulates in four fixed-size arrays and never needs the per-mode tallies
-    kept around. That matters: storing them was one 10-integer row per phonon in memory
-    and on disk, which scales with NUMBER_OF_PARTICLES for a result that is 10 numbers.
-    Arrays are indexed by flight.BOUNDARY_CATEGORIES and merged across the branch
-    workers by Data.read_data, whose "+" is elementwise on numpy arrays.
+    Running sums of the specular scattering probability per boundary category (MFP sampling mode),
+    per event and weighted by the kappa of each mode, sum(kappa_i * f_i) / sum(kappa_i)
     """
 
     def __init__(self):
@@ -267,7 +252,7 @@ class ScatteringData(Data):
             self.pillar_diffuse[segment]  += 1 if scattering_types.pillars == Scattering.DIFFUSE else 0
             self.pillar_specular[segment] += 1 if scattering_types.pillars == Scattering.SPECULAR else 0
 
-            # Scattering on pillars:
+            # Scattering on interfaces:
             self.interfaces_diffuse[segment]  += 1 if scattering_types.interfaces == Scattering.DIFFUSE else 0
             self.interfaces_specular[segment] += 1 if scattering_types.interfaces == Scattering.SPECULAR else 0
 
@@ -278,7 +263,7 @@ class ScatteringData(Data):
             # Interfaces transmission events:
             self.interfaces_transmission_specular[segment] += 1 if scattering_types.interfaces_transmission== Scattering.SPECULAR else 0
             self.interfaces_transmission_diffuse[segment] += 1 if scattering_types.interfaces_transmission == Scattering.DIFFUSE else 0
-        except:
+        except IndexError:
             pass
 
     def write_into_files(self):
@@ -313,52 +298,6 @@ class ScatteringData(Data):
             'interfaces_transmission_specular': self.interfaces_transmission_specular,
             'interfaces_transmission_diffuse': self.interfaces_transmission_diffuse,
             'total': self.total
-        }
-
-
-class TriangleScatteringData(Data):
-    """Statistics of particle scattering events on triangular holes"""
-
-    def __init__(self):
-        """Initialize arrays according to the number of segments"""
-        self.right_wall_diffuse = 0
-        self.right_wall_specular = 0
-        self.left_wall_diffuse = 0
-        self.left_wall_specular = 0
-        self.floor_diffuse = 0
-        self.floor_specular = 0
-
-    def save_scattering_events(self, y, triangle_scattering_places):
-        """Analyze types of scattering at the current timestep and add it to the statistics"""
-
-        try:
-            self.right_wall_diffuse  += 1 if triangle_scattering_places.right_wall == Scattering.DIFFUSE else 0
-            self.right_wall_specular += 1 if triangle_scattering_places.right_wall == Scattering.SPECULAR else 0
-            self.left_wall_diffuse  += 1 if triangle_scattering_places.left_wall == Scattering.DIFFUSE else 0
-            self.left_wall_specular += 1 if triangle_scattering_places.left_wall == Scattering.SPECULAR else 0
-            self.floor_diffuse += 1 if triangle_scattering_places.floor == Scattering.DIFFUSE else 0
-            self.floor_specular += 1 if triangle_scattering_places.floor == Scattering.SPECULAR else 0
-        except:
-            pass
-
-    def write_into_files(self):
-        """Write data into a file"""
-        filename = "Data/Triangle scattering statistics.csv"
-        data = np.vstack(np.array([self.right_wall_diffuse, self.right_wall_specular,
-                self.left_wall_diffuse, self.left_wall_specular,
-                self.floor_diffuse, self.floor_specular])).T
-        header = "Inclined right diffuse, Inclinded right specular, Inclined left diffuse, Inclinded left specular, Floor diffuse, Floor specular"
-        np.savetxt(filename, data, fmt='%1.3e', delimiter=",", header=header, encoding='utf-8')
-
-    def dump_data(self):
-        """Return data of a process in the form of a dictionary to be attached to the global data"""
-        return {
-            'right_wall_diffuse': self.right_wall_diffuse,
-            'right_wall_specular': self.right_wall_specular,
-            'left_wall_diffuse': self.left_wall_diffuse,
-            'left_wall_specular': self.left_wall_specular,
-            'floor_diffuse': self.floor_diffuse,
-            'floor_specular': self.floor_specular,
         }
 
 

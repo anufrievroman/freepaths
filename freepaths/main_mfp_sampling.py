@@ -5,11 +5,10 @@ import numpy as np
 import sys
 import time
 import shutil
-import scipy
+import scipy.constants
 import math
 import logging
 import signal
-import traceback
 import multiprocessing
 from colorama import Fore, Style
 
@@ -20,7 +19,7 @@ from freepaths.run_particle import run_particle
 from freepaths.phonon import Phonon
 from freepaths.flight import Flight
 from freepaths.options import SimulationMode
-from freepaths.data import ScatteringData, GeneralData, SegmentData, PathData, TriangleScatteringData, SpecularityData
+from freepaths.data import ScatteringData, GeneralData, SegmentData, PathData, SpecularityData
 from freepaths.materials import create_material, get_media_class
 from freepaths.maps import ScatteringMap
 from freepaths.output_info import output_general_information, output_scattering_information, output_parameter_warnings
@@ -49,8 +48,7 @@ def display_all_progress(shared_progress, finished_branches, branch_names):
 
 
 def _branch_worker(branch_number, shared_list, finished_branches, shared_progress):
-    """Entry point for each worker process. Catches exceptions so they are logged
-    rather than silently swallowed by the multiprocessing machinery."""
+    """Run a branch worker and log its crash"""
     signal.signal(signal.SIGINT, signal.SIG_IGN)
     try:
         _run_branch(branch_number, shared_list, shared_progress)
@@ -61,41 +59,30 @@ def _branch_worker(branch_number, shared_list, finished_branches, shared_progres
 
 
 def _run_branch(branch_number, shared_list, shared_progress):
-    """Run all phonons for one polarization branch and push results to shared_list.
-
-    Each call processes NUMBER_OF_PARTICLES phonons sampled uniformly across the
-    dispersion of the given branch.  The k-vector integration weight (d_k_vector)
-    is the width of the k-space interval assigned to each phonon, so the sum of
-    flight.thermal_conductivity over all phonons approximates the branch integral
-    in Phys. Rev. 132 2461 (1963).
-
-    Branch 2 (TA) drives the shared progress bar; the other two run silently.
-    Results are appended to shared_list as a dict of dump_data() payloads so that
-    the main process can merge them with the standard read_data() mechanism.
+    """
+    Run NUMBER_OF_PARTICLES phonons, one per interval of the dispersion of the given branch,
+    and integrate their contributions to the thermal conductivity, Ref. Phys. Rev. 132, 2461 (1963).
     """
 
-    # Each worker builds its own material instance so the dispersion is
-    # sampled with the correct number of points (number_of_particles + 1
-    # intervals → number_of_particles midpoints):
+    # One dispersion interval per phonon:
     material = create_material(cf.media, cf.temp, num_points=cf.number_of_particles + 1,
                                isotope_c13_concentration=cf.isotope_c13_concentration,
                                doping_concentration=cf.doping_concentration,
                                is_carrier_electron=cf.is_carrier_electron)
 
-    # Local data structures — merged into the global ones after all workers finish:
+    # Local data structures, merged after all workers finish:
     scatter_stats = ScatteringData()
     general_stats = GeneralData()
     segment_stats = SegmentData()
-    places_stats = TriangleScatteringData()
     path_stats = PathData()
     scatter_maps = ScatteringMap()
     specularity_stats = SpecularityData()
 
     total_thermal_conductivity = 0.0
     total_kappa_variance = 0.0
-    total_kappa1 = 0.0        # Callaway kappa1 accumulator (uses combined tau_C)
-    total_k2_num = 0.0        # Callaway kappa2 numerator sum:   w * tau_C / tau_N
-    total_k2_den = 0.0        # Callaway kappa2 denominator sum:  w * tau_C / (tau_N * tau_R)
+    total_kappa1 = 0.0        # Callaway kappa1, with tau_C
+    total_k2_num = 0.0        # Callaway kappa2 numerator, sum of w * tau_C / tau_N
+    total_k2_den = 0.0        # Callaway kappa2 denominator, sum of w * tau_C / (tau_N * tau_R)
     last_pct = -1
 
     for index in range(cf.number_of_particles):
@@ -111,29 +98,22 @@ def _run_branch(branch_number, shared_list, shared_progress):
         # Initialise phonon at this k-point and run it through the geometry:
         phonon = Phonon(material, SimulationMode.PHONON_MFP_SAMPLING, branch_number, index)
         flight = Flight(phonon)
-        run_particle(phonon, flight, scatter_stats, places_stats, segment_stats, None, scatter_maps, material, SimulationMode.PHONON_MFP_SAMPLING)
+        run_particle(phonon, flight, scatter_stats, segment_stats, None, scatter_maps, material, SimulationMode.PHONON_MFP_SAMPLING)
 
         # Mode heat capacity (Ref. PRB 88 155318, 2013):
         omega = 2 * math.pi * phonon.f
         part = scipy.constants.hbar * omega / (scipy.constants.k * cf.temp)
         c_p = scipy.constants.k * part**2 * math.exp(part) / (math.exp(part) - 1)**2
 
-        # Thermal conductivity contribution from this k-point (Ref. Phys. Rev. 132 2461, 1963).
-        # The measured mean free path is limited by resistive (Umklapp + isotope) and boundary
-        # scattering, so mean_relax_time is the Callaway resistive time tau_R (Normal scattering
-        # does not fire in the MFP-sampling mode). weight is the common per-mode integrand factor.
+        # Thermal conductivity contribution from this k-point (Ref. Phys. Rev. 132, 2461 (1963)),
+        # with the resistive relaxation time from the measured mean free path:
         mean_relax_time = flight.mean_free_path / phonon.speed
         weight = (1 / (6 * math.pi**2)) * c_p * phonon.speed**2 * k_vector**2 * d_k_vector
         flight.thermal_conductivity = weight * mean_relax_time          # single-mode RTA (SMRT)
         total_thermal_conductivity += flight.thermal_conductivity
 
-        # Callaway dual-relaxation correction (Callaway, Phys. Rev. 113, 1046 (1959)):
-        # kappa = kappa1 + kappa2, with 1/tau_C = 1/tau_R + 1/tau_N. kappa1 uses the combined
-        # tau_C (Normal provisionally counted as resistive); kappa2 is the momentum-recovery term
-        # kappa2 = (sum w*tau_C/tau_N)^2 / (sum w*tau_C/(tau_N*tau_R)), accumulated linearly here
-        # and combined in main(). tau_C/tau_N = tau_C*normal_rate. Only computed when
-        # PHONON_HYDRODYNAMIC is on (the Normal / momentum-recovery treatment); otherwise
-        # normal_rate = 0 and kappa1 collapses to the standard SMRT conductivity.
+        # Callaway's model, kappa = kappa1 + kappa2 with 1/tau_C = 1/tau_R + 1/tau_N and
+        # kappa2 = (sum w*tau_C/tau_N)^2 / sum(w*tau_C/(tau_N*tau_R)), Ref. Phys. Rev. 113, 1046 (1959):
         normal_rate = material.phonon_normal_rate(omega) if cf.phonon_hydrodynamic else 0.0
         if normal_rate > 0 and mean_relax_time > 0:
             tau_C = 1.0 / (1.0 / mean_relax_time + normal_rate)
@@ -143,8 +123,7 @@ def _run_branch(branch_number, shared_list, shared_progress):
         else:
             total_kappa1 += weight * mean_relax_time
 
-        # This mode's kappa is linear in its mean free path, so its variance
-        # propagates directly through the same proportionality (kappa_i / mfp_i):
+        # Variance of this mode's kappa from that of its mean free path:
         if flight.mean_free_path > 0:
             kappa_relative_sem = flight.mean_free_path_sem / flight.mean_free_path
             total_kappa_variance += (flight.thermal_conductivity * kappa_relative_sem) ** 2
@@ -166,7 +145,6 @@ def _run_branch(branch_number, shared_list, shared_progress):
         'scatter_stats': scatter_stats.dump_data(),
         'general_stats': general_stats.dump_data(),
         'segment_stats': segment_stats.dump_data(),
-        'places_stats': places_stats.dump_data(),
         'path_stats': path_stats.dump_data(),
         'scatter_maps': scatter_maps.dump_data(),
         'specularity_stats': specularity_stats.dump_data(),
@@ -229,7 +207,6 @@ def main(input_file, mode: SimulationMode):
     scatter_stats = ScatteringData()
     general_stats = GeneralData()
     segment_stats = SegmentData()
-    places_stats = TriangleScatteringData()
     path_stats = PathData()
     scatter_maps = ScatteringMap()
     specularity_stats = SpecularityData()
@@ -248,7 +225,6 @@ def main(input_file, mode: SimulationMode):
         scatter_stats.read_data(result['scatter_stats'])
         general_stats.read_data(result['general_stats'])
         segment_stats.read_data(result['segment_stats'])
-        places_stats.read_data(result['places_stats'])
         path_stats.read_data(result['path_stats'])
         scatter_maps.read_data(result['scatter_maps'])
         specularity_stats.read_data(result['specularity_stats'])
@@ -273,11 +249,8 @@ def main(input_file, mode: SimulationMode):
     if cf.output_path_animation:
         create_animation()
 
-    # The MFP-sampling integral uses the bulk DoS with boundary-limited free paths,
-    # so total_thermal_conductivity is the conductivity of the solid material
-    # (MFP suppression only, no volume removed by the holes). To obtain the
-    # effective conductivity of the porous structure, it is scaled by the Eucken
-    # factor F = (1 - phi) / (1 + phi/2), where phi is the porosity:
+    # The integral gives the conductivity of the material; the effective conductivity
+    # of a porous structure follows from the Eucken factor (1 - phi) / (1 + phi/2):
     porosity = calculate_porosity()
     eucken_factor = (1 - porosity) / (1 + porosity / 2)
     effective_thermal_conductivity = total_thermal_conductivity * eucken_factor
@@ -287,9 +260,6 @@ def main(input_file, mode: SimulationMode):
                np.array([[total_thermal_conductivity, porosity, eucken_factor, effective_thermal_conductivity]]),
                fmt='%2.4e', delimiter=',', header=header, encoding='utf-8')
 
-    # Kept in its own file rather than appended to "Thermal conductivity from MFP.csv",
-    # since several plotting scripts index into that file positionally (incl. by
-    # [-1] for the last column), which a trailing column would silently break:
     kappa_sem = total_kappa_variance ** 0.5
     effective_kappa_sem = kappa_sem * eucken_factor
     np.savetxt("Data/Thermal conductivity from MFP uncertainty.csv",
@@ -297,10 +267,7 @@ def main(input_file, mode: SimulationMode):
                fmt='%2.4e', delimiter=',',
                header="K_material SEM [W/mK], K_effective SEM [W/mK]", encoding='utf-8')
 
-    # Callaway dual-relaxation conductivity kappa = kappa1 + kappa2 (momentum-recovery term).
-    # Only written in hydrodynamic mode (the Normal-process treatment); in the standard RTA the
-    # -s output is unchanged. Kept in a separate file so the positional indexers of
-    # "Thermal conductivity from MFP.csv" are not disturbed. See main_mfp_sampling._run_branch.
+    # Callaway's thermal conductivity in the hydrodynamic mode:
     kappa2 = kappa_callaway = None
     if cf.phonon_hydrodynamic:
         kappa2 = (total_k2_num ** 2 / total_k2_den) if total_k2_den > 0 else 0.0

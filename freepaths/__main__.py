@@ -7,7 +7,7 @@ from colorama import Fore, Style
 
 from freepaths.options import SimulationMode
 
-__version__ = "2.7.1"
+__version__ = "2.8.0"
 
 colorama.init()
 
@@ -31,15 +31,15 @@ def run():
 
     if not args.input_file and not args.demo:
         print("\nUsage:")
-        print(f"  freepaths <input_file>              run phonon simulation")
-        print(f"  freepaths <input_file> -e           run electron simulation")
-        print(f"  freepaths <input_file> -s           run in MFP sampling mode")
-        print(f"  freepaths --demo                    run a demo with default parameters")
-        print(f"  freepaths --version                 show version")
-        print(f"\nExample input files:")
-        print(f"  https://github.com/anufrievroman/freepaths/tree/master/examples")
-        print(f"\nDocumentation:")
-        print(f"  https://anufrievroman.gitbook.io/freepaths")
+        print("  freepaths <input_file>              run phonon simulation")
+        print("  freepaths <input_file> -e           run electron simulation")
+        print("  freepaths <input_file> -s           run in MFP sampling mode")
+        print("  freepaths --demo                    run a demo with default parameters")
+        print("  freepaths --version                 show version")
+        print("\nExample input files:")
+        print("  https://github.com/anufrievroman/freepaths/tree/master/examples")
+        print("\nDocumentation:")
+        print("  https://anufrievroman.gitbook.io/freepaths")
         sys.exit(0)
 
     try:

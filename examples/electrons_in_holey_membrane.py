@@ -16,7 +16,7 @@ NUMBER_OF_TIMEFRAMES = 8
 ENERGY_UPPER_BOUND               = 160e-3
 ENERGY_STEP                      = 10e-3
 ELECTRON_MFP                     = 15e-9
-MEAN_MAPPING_CONSTANT            = 1.4e-5
+MEAN_MAPPING_CONSTANT            = 7.2e-14  # [m^2] from the same domain without holes and MEAN_MAPPING_CONSTANT = None
 
 # Multiprocessing:
 NUMBER_OF_PROCESSES = 15

@@ -1,0 +1,8 @@
+# ZT of holey Si vs neck size at 300 K.
+# Digitized from Lim et al., ACS Nano 10, 124 (2016), Fig. 6d, low-doped (3.1e18 cm^-3, green circles).
+# Re-digitized 2026-07-17 from a 200-dpi zoom. ZT is convention-independent
+# (porosity factors in sigma and kappa cancel).
+# The neck-29.8 point has no visible error bars in the figure; nominal +-0.5 nm / +-0.001 assigned.
+# neck (nm), neck error (nm), ZT, ZT error
+23, 1.6, 0.0143, 0.0042
+29.8, 0.5, 0.0073, 0.001

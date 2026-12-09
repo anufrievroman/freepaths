@@ -25,7 +25,6 @@ MEDIA                          = 'Si'
 #   E_F = kT * [ln(n/Nc) + (1/√8) * (n/Nc)]
 # with Nc(300K) ≈ 2.8e19 cm⁻³, giving E_F ≈ −0.005 eV below the conduction band edge.
 MEDIA_FERMI_LEVEL              = -0.005 * electron_volt
-MEAN_MAPPING_CONSTANT          = 1e-6  # [m²] calibration constant; tune against a known reference
 
 # Internal scattering:
 INCLUDE_INTERNAL_SCATTERING    = True

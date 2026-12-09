@@ -28,7 +28,7 @@ Example input files are available in the [examples](https://github.com/anufrievr
 
 ### Main mode
 
-In the main mode, the program traces large number of phonons through a structure and calculates various statistical distributions and maps. In this mode, the thermal conductivity will be calculated via Fourier law. Note that the thermal conductivity will be correct only in the absence of holes.
+In the main mode, the program traces large number of phonons through a structure and calculates various statistical distributions and maps. In this mode, the thermal conductivity is calculated via Fourier law, both for the structure as a whole (effective) and for its material (corrected for the volume of the holes).
 
 Run the program as:
 
@@ -36,7 +36,7 @@ Run the program as:
 
 See [documentation](https://anufrievroman.gitbook.io/freepaths/examples) for explanations about creating your own input files. In the [examples](https://github.com/anufrievroman/freepaths/tree/master/examples) folder, you will find examples of various input files. Try using one of them, for instance as:
 
-`freepaths simple_nanowire.py`
+`freepaths nanowire.py`
 
 After the simulation, see the results in a newly created **Results** folder.
 
@@ -52,21 +52,23 @@ See the [tutorial](https://anufrievroman.gitbook.io/freepaths/basic-tutorials/el
 
 ### MFP sampling mode
 
-Alternatively, you can run FreePATHS in the mean free path sampling mode, which is designed to calculate the thermal conductivity by integrating phonon dispersion. To run the program in this mode, it is advised to reduce the number of phonons to about 30 and add `-s` flag in the command:
+Alternatively, you can run FreePATHS in the mean free path sampling mode, which is designed to calculate the thermal conductivity by integrating phonon dispersion. In this mode, `NUMBER_OF_PARTICLES` is the number of phonons per dispersion branch, and a few hundred is usually enough. To run the program in this mode, add `-s` flag in the command:
 
-`freepaths -s simple_nanowire.py`
+`freepaths -s nanowire.py`
 
 The calculated thermal conductivity will be output in the terminal. However, other statistical quantities and plots will still be calculated and output in the `Results` folder.
 
 
-## Testing
+## Testing and validation
 
-The `tests` folder holds the validation tests that must pass before a new version is published. They run against the source tree, not an installed copy. From the repository root:
+The `tests` folder holds the tests that must pass before a new version is published. They run against the source tree, not an installed copy. From the repository root:
 
 ```
 pip install pytest
 pytest tests
 ```
+
+The `validations` folder holds the input files and scripts that reproduce the comparisons with experiments in the FreePATHS paper: bulk silicon, silicon nanowires, and holey silicon membranes.
 
 
 ## Troubleshooting

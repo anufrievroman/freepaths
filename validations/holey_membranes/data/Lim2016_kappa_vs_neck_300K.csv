@@ -1,0 +1,16 @@
+# Thermal conductivity of holey Si vs neck size at 300 K.
+# Digitized from Lim et al., ACS Nano 10, 124 (2016), Fig. 4c, low-doped (3.1e18 cm^-3, green circles).
+# Re-digitized 2026-07-17 from a 400-dpi zoom of the log-log figure (all 8 green points).
+# NOTE: per the main text, these are SOLID-convention values (porosity divided out):
+# "HS porosities were then considered in the calculations of thermal conductivity and
+# electrical conductivity"; the text twice calls them "solid thermal conductivity".
+# neck (nm), kappa (W/mK)
+20.01108433009993, 2.652229560020408
+21.05921527973518, 2.8546676634979313
+22.33652725941824, 2.9949452592564025
+24.129128131586526, 3.1421160580743366
+23.111240398456207, 3.5030347412653358
+28.644130802376687, 4.367951201168176
+30.150134925849805, 6.55641849417979
+29.144764579674614, 7.717915155850122
+29.801198948022833, 8.254041852680183

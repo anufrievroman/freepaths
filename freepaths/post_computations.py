@@ -1,9 +1,11 @@
+"""Module that computes electron transport properties from the simulation and from the BTE"""
+
 import numpy as np
 from scipy.constants import k, electron_volt, elementary_charge, hbar
 from scipy.integrate import simpson
 
 from freepaths.data import GeneralData
-from freepaths.materials import get_media_class
+from freepaths.materials import create_material
 from freepaths.config import cf
 from freepaths.electron import electron_mfp
 
@@ -27,8 +29,7 @@ class ElectronPostComputation:
         self.mc_zt = None
         self.mapping_constant = None
 
-        material_class = get_media_class(cf.media)
-        self.material = material_class(cf.temp, fermi_level=cf.media_fermi_level)
+        self.material = create_material(cf.media, cf.temp, fermi_level=cf.media_fermi_level)
         self.effective_dos_mass = None
         self.effective_conduction_mass = None
 
@@ -96,7 +97,7 @@ class ElectronPostComputation:
         self.bte_tdf = np.column_stack((self.energies_unique, (mfp/3) * (2*self.energies_unique/(self.effective_conduction_mass))**0.5 * self.density_of_states))
 
     def compute_mapping_constant(self):
-        # C = σ_BTE(Ef) / σ_MC_raw(Ef): calibrates the MC flux to physical units at the material's Fermi level
+        """Mapping constant C = σ_BTE / σ_MC that calibrates the MC flux to physical units"""
         mc_raw_tdf = (1.0 / self.mean_travel_times[:,1]) * self.density_of_states
 
         integrand = self.bte_tdf[:,1][:,None] * (-self.fermi_prime_dist)
@@ -168,12 +169,13 @@ class ElectronPostComputation:
         self.mc_zt = np.column_stack((self.fermi_levels, zt))
 
     def compute_relaxation_time(self):
-        # τ(E) = mfp(E) / v(E): relaxation time from the (possibly energy-dependent) MFP and parabolic-band group velocity
+        """Relaxation time τ(E) = mfp(E) / v(E)"""
         self.speeds = ((2 * self.energies_unique) / (self.effective_conduction_mass)) ** 0.5
         self.relaxation_times = electron_mfp(self.energies_unique, self.material) / self.speeds
         self.relaxation_times = np.column_stack((self.energies_unique, self.relaxation_times))
 
     def write_into_file(self):
+        """Write the results into files"""
         np.savetxt("Data/Mean travel time vs energy.csv", self.mean_travel_times, fmt='%2.4e', header="Energy [J], Travel time [s]", encoding='utf-8', delimiter=',')
         tdf_combined = np.column_stack((self.mc_tdf, self.bte_tdf[:, 1]))
         np.savetxt("Data/Transport distribution function.csv", tdf_combined, fmt='%2.4e', header="Energy [J], MC TDF [s^-1 J^-1 m^-1], BTE TDF [s^-1 J^-1 m^-1]", encoding='utf-8', delimiter=',')
@@ -187,6 +189,7 @@ class ElectronPostComputation:
             np.savetxt("Data/ZT.csv", self.mc_zt, fmt='%2.4e', header="Fermi-level [J], ZT", encoding='utf-8', delimiter=',')
 
     def compute(self):
+        """Compute all the transport properties"""
         self.compute_unique_values()
         self.compute_physical_functions()
         self.compute_mean_travel_times()
