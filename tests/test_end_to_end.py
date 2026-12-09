@@ -95,7 +95,8 @@ def test_diffusive_limit_of_a_medium_without_mode_mixing(tmp_path):
     """Two relaxation times, all scattering elastic (two_tau_material.py): the modes never mix, so
     kappa = sum C_i v^2 tau_i / 3 only if the hot side absorbs the phonons that come back and emits
     new ones from the emission distribution. Re-emitting them in the same mode gives the
-    harmonic-type average instead, 37% lower here, which no gray medium can show."""
+    harmonic-type average instead, 37% lower here, which no gray medium can show.
+    The box is 40 long mean free paths long: at 20 the finite length lowers kappa by 6%."""
     box = """
 import sys
 sys.path.insert(0, {tests!r})
@@ -105,13 +106,13 @@ MEDIA = "TwoTau"
 T = 300
 NUMBER_OF_PARTICLES = 4000
 TIMESTEP = 0.5e-12
-NUMBER_OF_TIMESTEPS = 300000
-NUMBER_OF_VIRTUAL_TIMESTEPS = 600000
+NUMBER_OF_TIMESTEPS = 1200000
+NUMBER_OF_VIRTUAL_TIMESTEPS = 2400000
 NUMBER_OF_TIMEFRAMES = 8
 NUMBER_OF_STABILIZATION_TIMEFRAMES = 4
 WIDTH = 300e-9
 THICKNESS = 300e-9
-LENGTH = 1200e-9
+LENGTH = 2400e-9
 NUMBER_OF_PIXELS_X = 1
 NUMBER_OF_PIXELS_Y = 40
 GRADIENT_FIT_RANGE = (0.2, 0.8)
