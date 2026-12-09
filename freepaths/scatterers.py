@@ -5,6 +5,7 @@ from numpy import pi, array, linspace, column_stack, vstack
 from random import random
 from matplotlib.patches import Rectangle, Circle, Polygon
 from scipy.spatial import cKDTree
+import logging
 import math
 import numpy as np
 
@@ -620,7 +621,8 @@ class CircularPillar():
         self.y0 = y
         self.diameter = diameter
         self.height = height
-        self.wall_angle = wall_angle
+        if wall_angle != pi / 2:
+            logging.warning("CircularPillar: wall_angle is not supported, the pillar walls are vertical")
 
     def check_if_scattering(self, pt, scattering_types, x, y, z, cf):
         """Check if a particle strikes a circular pillar and calculate new direction"""
