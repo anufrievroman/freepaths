@@ -17,7 +17,8 @@ setuptools.setup(
     description='Phonon Monte Carlo simulator',
     long_description=Path(setup_dir, 'README.md').open().read(),
     long_description_content_type='text/markdown',
-    license='GPL',
+    license_expression='GPL-3.0-only',
+    license_files=['license'],
     entry_points={
         "console_scripts": [
             "freepaths = freepaths.__main__:run"
@@ -28,14 +29,12 @@ setuptools.setup(
     python_requires='~=3.11',
     classifiers=[
         "Development Status :: 4 - Beta",
-        "License :: OSI Approved :: GNU General Public License (GPL)",
         "Environment :: Console",
         "Natural Language :: English",
         "Operating System :: OS Independent",
-        "Programming Language :: Python :: 3.9",
-        "Programming Language :: Python :: 3.10",
         "Programming Language :: Python :: 3.11",
         "Programming Language :: Python :: 3.12",
+        "Programming Language :: Python :: 3.13",
         "Topic :: Utilities",
     ],
     packages=["freepaths"],

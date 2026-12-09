@@ -1,0 +1,11 @@
+# Zianni 2016 digitized data, square Si nanowires, 500 nm long, n-type n = 1e19 cm^-3, 300 K
+# Source: Zianni, J. Electron. Mater. (2016) [Zianni2016] -- combined electron+phonon Monte Carlo
+# Digitized from the paper's figures; used for the Fig. nanowire (b)-(d) benchmark comparison.
+# Seebeck S is approximately width-independent at ~411 uV/K.
+# Columns: width [nm], kappa_ph [W/m/K], sigma [kS/m], seebeck [uV/K], ZT
+# width_nm,kappa_ph_WmK,sigma_kSm,seebeck_uVK,ZT
+20,18,13.8,411,0.038
+40,22,14.3,411,0.032
+60,27.8,14.6,411,0.025
+80,32,14.69,411,0.022
+100,38,14.65,411,0.019

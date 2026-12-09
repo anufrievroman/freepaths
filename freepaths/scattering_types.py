@@ -14,7 +14,7 @@ class Scattering(enum.Enum):
 
 
 class ScatteringTypes:
-    """particle scattering types"""
+    """Scattering events of a particle at the current timestep"""
 
     def __init__(self):
         """Initialize possible scattering type"""
@@ -92,26 +92,3 @@ class ScatteringTypes:
         self.interfaces_transmission = None
         self.interfaces_transmission_diffuse = None
         self.interfaces_transmission_specular = None
-
-
-class ScatteringPlaces:
-    """particle scattering places on a triangle"""
-
-    def __init__(self):
-        """Initialize possible scattering places"""
-        self.right_wall = None
-        self.left_wall = None
-        self.floor = None
-
-    @property
-    def is_scattered(self):
-        """Has any of the scattering events occurred?"""
-        return any([self.right_wall,
-                    self.left_wall,
-                    self.floor])
-
-    def reset(self):
-        """Reset all scattering places to None"""
-        self.right_wall = None
-        self.left_wall = None
-        self.floor = None

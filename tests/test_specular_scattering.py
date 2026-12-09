@@ -40,7 +40,7 @@ def test_specular_reflection_obeys_the_mirror_law(name, cf, sampler, kind):
         d_in = incoming_direction(n, rng)
         pt = Probe(P - EPS * d_in, d_in, ParticleType.PHONON)
         st = ScatteringTypes()
-        SC.surface_scattering(pt, st, None)
+        SC.surface_scattering(pt, st)
         event = st.holes or st.walls or st.top_bottom or st.pillars or st.interfaces
         assert event is Scattering.SPECULAR, f"{name}: expected a specular event at P={P}, got {event}"
 

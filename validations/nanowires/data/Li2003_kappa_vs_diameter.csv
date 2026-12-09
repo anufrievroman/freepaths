@@ -1,0 +1,7 @@
+# Thermal conductivity of individual Si nanowires at 300 K vs diameter.
+# Digitized from Li et al., Appl. Phys. Lett. 83, 2934 (2003).
+# Columns: diameter [nm], kappa [W/m/K]
+22, 6.92
+37, 17.5
+56, 25.6
+114.0, 42.04

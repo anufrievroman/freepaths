@@ -6,7 +6,7 @@ import numpy as np
 from scipy.constants import electron_volt
 
 from freepaths.config import cf
-from freepaths.materials import get_media_class
+from freepaths.output_electron_plots import reported_fermi_level
 
 
 def output_general_information(start_time, general_stats, mode):
@@ -16,9 +16,7 @@ def output_general_information(start_time, general_stats, mode):
     n_total = len(general_stats.travel_times)
     percentage = int(100 * np.count_nonzero(general_stats.travel_times) / n_total) if n_total > 0 else 0
 
-    # In MFP sampling mode, NUMBER_OF_PARTICLES is the count per polarization branch,
-    # not the true total (see materials.py/_run_branch: each branch is a separate
-    # worker looping range(cf.number_of_particles)), so state both explicitly:
+    # In MFP sampling mode, NUMBER_OF_PARTICLES is the number per branch:
     if mode is SimulationMode.PHONON_MFP_SAMPLING:
         particles_line = f'\nNumber of particles = {cf.number_of_particles} per branch ({n_total} total)'
     else:
@@ -50,27 +48,9 @@ def output_general_information(start_time, general_stats, mode):
 
 def weighted_specularity_information(specularity_stats):
     """
-    Specular scattering probability per boundary category (MFP-sampling mode), reported
-    two ways: averaged over events, and over each mode's own specular fraction weighted
-    by that mode's contribution to kappa.
-
-    Fed by the running sums in data.SpecularityData, so nothing per-mode is retained.
-
-    Read the kappa-weighted number. The per-event average answers a different question,
-    and in this mode a misleading one. The particles here are not a thermal population:
-    _run_branch sweeps the dispersion k-grid with one phonon per k-interval and equal
-    weight, and the temperature enters only afterwards, as the heat capacity in the
-    kappa integral. So an average over events is an unweighted average over the whole
-    Brillouin zone, with no temperature dependence whatsoever - half the modes sit
-    beyond k_max/2, where the wavelength is a few angstrom and the Soffer specularity is
-    ~0. It is skewed a second time by residence time: a mode that scatters diffusely
-    lingers in the structure and accumulates hundreds of events, while a specular one
-    streams straight out after a handful.
-
-    Taking each mode's own specular fraction removes the residence-time bias, and
-    weighting those by kappa gives the specularity actually seen by the heat carriers,
-    which does depend on temperature (low T shifts the population to long wavelengths,
-    where surfaces look smooth).
+    Specular scattering probability per boundary category (MFP sampling), per event and weighted by kappa.
+    The kappa-weighted value is the specularity seen by the heat carriers; the per-event value is
+    an unweighted average over the Brillouin zone, biased towards modes that scatter many times.
     """
     from freepaths.flight import BOUNDARY_CATEGORIES
     total_events = specularity_stats.specular_events + specularity_stats.diffuse_events
@@ -99,9 +79,7 @@ def output_scattering_information(scatter_stats, specularity_stats=None, mode=No
     total_topbot = np.sum(scatter_stats.top_diffuse) + np.sum(scatter_stats.top_specular)
     total_hole = np.sum(scatter_stats.hole_diffuse) + np.sum(scatter_stats.hole_specular)
     total_pill = np.sum(scatter_stats.pillar_diffuse) + np.sum(scatter_stats.pillar_specular)
-    # total_interf counts ALL interface events (both reflection and transmission),
-    # because scattering_types.interfaces is set for both. total_transmission is
-    # a subset of total_interf, so must NOT be added separately to avoid double-counting.
+    # Interface events include the transmissions:
     total_interf = np.sum(scatter_stats.interfaces_diffuse) + np.sum(scatter_stats.interfaces_specular)
     total_transmission = np.sum(scatter_stats.interfaces_transmission_specular) + np.sum(scatter_stats.interfaces_transmission_diffuse)
     total_retherm = np.sum(scatter_stats.hot_side)
@@ -174,8 +152,7 @@ def output_scattering_information(scatter_stats, specularity_stats=None, mode=No
                     f'{refl_on_interf:.2f}% - reflection',
                     ])
 
-    # Per-mode and kappa-weighted specularity, which the per-event percentages above
-    # cannot express (MFP-sampling mode only - it needs the per-mode kappa contributions):
+    # Kappa-weighted specularity (MFP sampling):
     if mode is SimulationMode.PHONON_MFP_SAMPLING and specularity_stats is not None:
         info.extend(weighted_specularity_information(specularity_stats))
 
@@ -209,15 +186,12 @@ def output_parameter_warnings(mode, general_stats):
             logging.warning(f"Travel time of {percentage}% of particles was longer than the stabilization period.\n" +
                               "Increase stabilization period as the thermal conductivity might be incorrect.")
 
-    # Check how many particles reached the cold side during simulation.
-    # Irrelevant in MFP sampling mode, where free paths are measured along the way
-    # and reaching the cold side is not required:
+    # Check how many particles reached the cold side (not required in MFP sampling):
     if mode is not SimulationMode.PHONON_MFP_SAMPLING:
         n_total = len(general_stats.travel_times)
         percentage = int(100 * np.count_nonzero(general_stats.travel_times) / n_total) if n_total > 0 else 0
         if percentage < 95:
             message = f"Only {percentage}% of particles reached the cold side. Increase NUMBER_OF_TIMESTEPS."
-            # The timeframe bias only concerns thermal profiles, i.e. phonon tracing mode:
             if mode is SimulationMode.PHONON_TRACING:
                 message += ("\nParticles removed mid-flight are missing from later timeframes,\n" +
                             "so temperature and heat flux profiles may be biased.")
@@ -242,8 +216,7 @@ def output_parameter_warnings(mode, general_stats):
 
 def output_electron_information(electron_computations):
     """Print transport properties at the chosen Fermi level."""
-    material = get_media_class(cf.media)(cf.temp, fermi_level=cf.media_fermi_level)
-    ef_J = material.fermi_level
+    ef_J = reported_fermi_level()
     ef_meV = ef_J * 1e3 / electron_volt
 
     def at_ef(array_2col):

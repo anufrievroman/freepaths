@@ -87,13 +87,13 @@ def run(particle, monkeypatch, count_diffuse=False, mode=SimulationMode.PHONON_T
     if count_diffuse:
         original = run_particle_module.surface_scattering
 
-        def counting(pt, scattering_types, places):
-            original(pt, scattering_types, places)
+        def counting(pt, scattering_types):
+            original(pt, scattering_types)
             if scattering_types.is_diffuse:
                 diffuse_events[0] += 1
         monkeypatch.setattr(run_particle_module, "surface_scattering", counting)
 
     stub = SimpleNamespace(save_scattering_events=lambda *args: None, record_time_in_segment=lambda *args: None)
     flight = Flight(particle)
-    run_particle_module.run_particle(particle, flight, stub, stub, stub, None, None, None, mode)
+    run_particle_module.run_particle(particle, flight, stub, stub, None, None, None, mode)
     return (flight, diffuse_events[0]) if count_diffuse else flight

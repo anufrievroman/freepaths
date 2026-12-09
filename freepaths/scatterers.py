@@ -1,53 +1,36 @@
-"""
-Module that contains the Hole classes.
-These classes contain all methods associated with scattering on holes.
-"""
+"""Module that contains the classes of holes, pillars and interfaces, with their scattering methods"""
 
-
-from math import atan, sqrt
+from math import atan, sqrt, tan, cos, sin, acos
 from numpy import pi, array, linspace, column_stack, vstack
 from random import random
 from matplotlib.patches import Rectangle, Circle, Polygon
 from scipy.spatial import cKDTree
+import logging
 import math
 import numpy as np
 
-
 from freepaths.scattering_primitives import *
 from freepaths.scattering_interfaces import *
-from freepaths.scattering_types import ScatteringTypes
-
 from freepaths.interface_smmm import alpha_total_2T
 from freepaths.scattering_types import Scattering
-from freepaths.materials import Si, SiC, Graphite, SiGe
+from freepaths.materials import create_material
+
 
 class Hole:
+    """Base class of holes"""
+
     def is_inside(self, x, y, z, cf) -> bool:
-        """
-        Check if particle with given coordinates traverses the boundary.
-        It returns True or False depending whether x, y, z is inside the hole
-        """
-        pass
+        """Check if the point (x, y, z) is inside the hole"""
 
     def is_inside_depleted(self, x, y, z, cf, depletion):
-        """Whether (x, y, z) is inside the hole or within `depletion` of its boundary,
-        i.e. inside the carrier dead layer (surface-depletion model). Default: no dead
-        layer (ignores depletion). Shapes that support it (e.g. CircularHole) override."""
+        """Check if the point is inside the hole or within the depletion width of its boundary"""
         return self.is_inside(x, y, z, cf)
 
     def scatter(self, pt, scattering_types, x, y, z, cf):
-        """
-        Calculate the new direction after scattering on the hole.
-        It returns ScatteringTypes object with the scattering type that occued
-        """
-        pass
+        """Calculate the new direction after scattering on the hole and record the scattering type"""
 
     def get_patch(self, color_holes, cf):
-        """
-        Create a patch in the shape of the hole to use in the plots.
-        It returns the matplotlib.patches objects like Rectangle etc.
-        """
-        pass
+        """Create a matplotlib patch in the shape of the hole"""
 
 
 class CircularHole(Hole):
@@ -181,16 +164,11 @@ class TriangularUpHole(Hole):
         # Scattering on the bottom wall of the triangle:
         if (pt.y < self.y0 - self.size_y / 2) and (abs(pt.theta) < pi / 2):
             scattering_types.holes = horizontal_surface_down_scattering(pt, cf.hole_roughness)
-            # triangle_scattering_places.floor = scattering_types.holes
 
         # Scattering on the sidewalls of the triangle:
         else:
             beta = atan(0.5 * self.size_x / self.size_y)
             scattering_types.holes = inclined_surfaces_up_scattering(pt, beta, x, self.x0, cf.hole_roughness)
-            # if x > self.x0:
-                # triangle_scattering_places.right_wall = scattering_types.holes
-            # else:
-                # triangle_scattering_places.left_wall = scattering_types.holes
 
     def get_patch(self, color_holes, cf):
         """Create a patch in the shape of the hole to use in the plots"""
@@ -291,8 +269,6 @@ class TriangularDownHalfHole(Hole):
         # Angle of the triangle:
         beta = atan(0.5 * self.size_x / self.size_y)
 
-        in_area = self.is_inside(x, y, z, cf)
-
         # Triangle oriented right:
         if self.is_right_half:
             # Scattering on the top wall of the triangle:
@@ -364,7 +340,6 @@ class TriangularUpHalfHole(Hole):
         self.is_right_half = is_right_half
 
     def is_inside(self, x, y, z, cf):
-
         """Check if particle with given coordinates traverses the boundary"""
         beta = atan(0.5 * self.size_x / self.size_y)
 
@@ -391,8 +366,6 @@ class TriangularUpHalfHole(Hole):
 
         # Angle of the triangle:
         beta = atan(0.5 * self.size_x / self.size_y)
-
-        in_area = self.is_inside(x, y, z, cf)
 
         # Triangle oriented right:
         if self.is_right_half:
@@ -456,8 +429,6 @@ class PointLineHole(Hole):
     """General shape that can be defined by a list of points"""
 
     def __init__(self, x=0, y=0, points=None, thickness=100e-9, rotation=0):
-        # add option for rounded/angled corners?
-
         assert points is not None, "Please provide some points to the PointLineHole"
 
         # Rotate points:
@@ -477,8 +448,7 @@ class PointLineHole(Hole):
         return distance < self.thickness / 2
 
     def is_inside_depleted(self, x, y, z, cf, depletion):
-        """Curve half-width inflated outward by the carrier depletion width.
-        Inherited by FunctionLineHole."""
+        """Curve half-width inflated outward by the carrier depletion width"""
         distance, _ = self.tree.query((x, y))
         return distance < self.thickness / 2 + depletion
 
@@ -501,8 +471,8 @@ class PointLineHole(Hole):
         """Create a patch in the shape of the hole to use in the plots"""
         return [Circle((x*1e6, y*1e6), self.thickness*1e6/2, facecolor=color_holes,) for x, y in self.points]
 
-
     def rotate_points(self, points, angle):
+        """Rotate the points by the angle in degrees"""
         rotated_points = []
         cos_theta = cos(-angle/180*pi)
         sin_theta = sin(-angle/180*pi)
@@ -537,7 +507,7 @@ class FunctionLineHole(PointLineHole):
         for i, x in enumerate(xs):
             ys[i] = function(x)
 
-        # normalize the point to a range of 1 and then rescale to wanted dimensions and account for the thickness of the shape
+        # Rescale the points to the requested size, accounting for the thickness of the line:
         if size_x is not None:
             xs /= function_range[1] - function_range[0]
             xs *= size_x - thickness
@@ -572,7 +542,6 @@ class ParabolaTop(Hole):
 
         # Specular scattering:
         if random() < p:
-            # Mirror about the tangent, whose angle is normal_theta (the same form as ParabolaBottom):
             pt.theta = 2 * normal_theta - pt.theta
             scattering_types.walls = Scattering.SPECULAR
 
@@ -645,23 +614,20 @@ class ParabolaBottom(Hole):
 
 
 class CircularPillar():
-    """Shape of a circular pillar with inclined wall"""
-
+    """Shape of a circular pillar"""
 
     def __init__(self, x=0, y=0, diameter=200e-9, height=300e-9, wall_angle=pi / 2):
         self.x0 = x
         self.y0 = y
         self.diameter = diameter
         self.height = height
-        self.wall_angle = wall_angle
-
-    # did not add the is inside function because it requires the particle speed
+        if wall_angle != pi / 2:
+            logging.warning("CircularPillar: wall_angle is not supported, the pillar walls are vertical")
 
     def check_if_scattering(self, pt, scattering_types, x, y, z, cf):
         """Check if a particle strikes a circular pillar and calculate new direction"""
 
-        # Cone radius at a given z coordinate:
-        radius = self.diameter / 2  # - (z - cf.thickness / 2) / tan(pillar.wall_angle)
+        radius = self.diameter / 2
         distance_from_pillar_center = sqrt((x - self.x0) ** 2 + (y - self.y0) ** 2)
         step = 2 * pt.speed * cf.timestep
 
@@ -681,94 +647,45 @@ class CircularPillar():
         """Create a patch in the shape of the hole to use in the plots"""
         return Circle((1e6 * self.x0, 1e6 * self.y0), 1e6 * self.diameter / 2, facecolor=color_holes,)
 
-class Interface:
 
-
-    def is_crossed(self, pt, x, y, z):
-        """
-        Vérifie si le phonon traverse l'interface en x,
-        et retourne la direction (gauche vers droite ou inverse)
-        """
-        if (pt.x < self.position_x and x >= self.position_x):
-            return True
-        elif (pt.x > self.position_x and x <= self.position_x):
-            return True
-        else:
-            return False
-
-    def scatter(self, pt, scattering_types, x, y, z, cf):
-        """
-        Calculate the new direction after scattering on the interface wall.
-        It returns ScatteringTypes object with the scattering type that occurred.
-        """
-        pass
-
-    def is_transmitted(self) -> bool:
-        """
-        Check if particle transmitted without scattering, taking into account the probability.
-        It returns True if transmission occurred or False if it must scatter.
-        """
-        pass
-
-    def get_patch(self, color_holes, cf):
-        """
-        Create a patch in the shape of a thin line to use in the plots.
-        It returns the matplotlib.patches objects like Rectangle etc.
-        """
-        pass
-
-class VerticalPlane(Interface):
-    """Vertical interface between two materials with the smmm approach SMMM."""
+class VerticalPlane:
+    """Thin layer of another material in the plane x = position_x, with transmission after the SMMM model"""
 
     def __init__(self, position_x=0, outer_material=None, inner_material=None, depth=None):
-        super().__init__()
         self.position_x = position_x
         self.inner_material = inner_material
         self.outer_material = outer_material
         self.depth = depth
 
+    def is_crossed(self, pt, x, y, z):
+        """Check if the particle crosses the plane on this step"""
+        return (pt.x < self.position_x <= x) or (pt.x > self.position_x >= x)
+
     def assign_materials(self, cf):
-        if self.inner_material == "Si":
-            self.inner_material = Si(cf.temp)
-        if self.inner_material == "SiGe":
-            self.inner_material = SiGe(cf.temp)
-        if self.inner_material == "SiC":
-            self.inner_material = SiC(cf.temp)
-        if self.inner_material == "Graphite":
-            self.inner_material = Graphite(cf.temp)
-        if self.outer_material == "Si":
-            self.outer_material = Si(cf.temp)
-        if self.outer_material == "SiGe":
-            self.outer_material = SiGe(cf.temp)
-        if self.outer_material == "SiC":
-            self.outer_material = SiC(cf.temp)
-        if self.outer_material == "Graphite":
-            self.outer_material = Graphite(cf.temp)
+        """Create the materials from their names on first use"""
+        if isinstance(self.inner_material, str):
+            self.inner_material = create_material(self.inner_material, cf.temp)
+        if isinstance(self.outer_material, str):
+            self.outer_material = create_material(self.outer_material, cf.temp)
 
     def transmission_probability(self, cf, pt):
         """Calculate probability across the interface"""
 
         self.assign_materials(cf)
 
-        # Angle of incidence from the interface normal (x) in 3D. The in-plane pi/2 - theta alone ignored phi,
-        # treating out-of-plane phonons as closer to normal incidence than they are:
+        # Angle of incidence from the interface normal:
         theta_i = np.arccos(abs(np.cos(pt.phi) * np.sin(pt.theta)))
 
         mat_0 = self.outer_material
         mat_j = self.inner_material
-
-        rho_i = self.outer_material.density # getattr(mat_0, 'density', None)
-        rho_j = self.inner_material.density #getattr(mat_j, 'density', None)
-
-        # Assign velocities. vg_i is the particle's current speed (it is already in the
-        # outer material); vg_j is read off the inner material without mutating it:
+        rho_i = mat_0.density
+        rho_j = mat_j.density
         vg_i = pt.speed
-        vg_j = pt.speed_in(self.inner_material)
+        vg_j = pt.speed_in(mat_j)
         omega_i = 2 * np.pi * pt.f
-        omega_j = omega_i  #conservation
+        omega_j = omega_i
 
-        # Phonons use the SMMM model which requires a dispersion branch index.
-        # Electrons have no branch, so fall back to an effective-mass acoustic mismatch: T = 4*m1*m2/(m1+m2)^2
+        # Electrons have no dispersion branch, so their transmission is 4*m1*m2/(m1+m2)^2:
         if not hasattr(pt, 'branch_number'):
             m_i = mat_0.effective_electron_dos_mass if cf.is_carrier_electron else mat_0.effective_hole_dos_mass
             m_j = mat_j.effective_electron_dos_mass if cf.is_carrier_electron else mat_j.effective_hole_dos_mass
@@ -778,15 +695,9 @@ class VerticalPlane(Interface):
 
 
     def scatter(self, pt, cf, scattering_types):
-        """
-        Phonon interaction when it cross a vertical interface
-        SMMM appraoch for two crossings:
-        Si → Ge → Si (always the same, whether it comes from the right or left side)
-        """
-        # Crossing the interface:
+        """Transmission through the layer or reflection from it"""
         transmission = self.transmission_probability(cf, pt)
 
-        # else:
         if random() < transmission:
 
             # Scattering on the left wall:
@@ -810,48 +721,10 @@ class VerticalPlane(Interface):
                 scattering_types.interfaces = vertical_surface_right_scattering(pt, cf.interface_roughness, cf)
 
     def get_patch(self, color_holes, cf):
+        """Create a matplotlib patch of a thin line"""
         w = 0.005 * cf.width
         return Rectangle(
             (1e6 * (self.position_x - w/2), 0),
             1e6 * w, 1e6 * cf.length,
             facecolor=color_holes,
         )
-
-
-# HorizontalPlane is disabled until it is fixed. It cannot run as written: scattering.py calls
-# interface.scatter(pt, cf, scattering_types), which does not match its signature below; it scatters a
-# z-normal plane with the y-normal horizontal_surface_*_scattering functions; and it passes cf into
-# their is_diffuse slot, which would make every event diffuse.
-# class HorizontalPlane(Interface):
-#     """Horizontal plane that represents an interface"""
-#
-#     def __init__(self, position_z=0, transmission=0):
-#         self.position_z = position_z
-#         self.transmission = transmission
-#
-#     def is_crossed(self, pt, x, y, z):
-#         """Check if particle with traverses the vertical plane at given coordinate"""
-#         return (pt.z < self.position_z < z) or (pt.z > self.position_z > z)
-#
-#     def is_transmitted(self):
-#         """Check if particle traverses the plane given the transmission probability"""
-#         return random() < self.transmission
-#
-#     def scatter(self, pt, scattering_types, x, y, z, cf):
-#         """Calculate the new direction after scattering on the interface wall"""
-#
-#         # Scattering on the left wall:
-#         if z < self.position_z:
-#             scattering_types.interfaces = horizontal_surface_up_scattering(pt, cf.interface_roughness, cf)
-#
-#         # Scattering on the right wall:
-#         else:
-#             scattering_types.interfaces = horizontal_surface_down_scattering(pt, cf.interface_roughness, cf)
-#
-#     def get_patch(self, color_holes, cf):
-#         """Create a patch in the shape of a thin line to use in the plots"""
-#         return Rectangle(
-#             (0, 1e6 * self.position_z),
-#             1e6 * cf.length, 1e6 * 0.005*cf.thickness,
-#             facecolor=color_holes,
-#         )

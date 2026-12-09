@@ -7,7 +7,6 @@ import os
 import sys
 import argparse
 import logging
-import builtins #24/06
 from colorama import Fore, Style
 
 from freepaths.sources import Distributions
@@ -73,9 +72,8 @@ class Config:
         self.electron_mfp = ELECTRON_MFP
         self.doping_concentration = DOPING_CONCENTRATION
         self.surface_potential = SURFACE_POTENTIAL
-        self.depletion_doping = DEPLETION_DOPING   # doping for the dead-layer width only (falls back to DOPING_CONCENTRATION)
-        self.depletion_width = 0.0   # [m] carrier dead-layer width; set from the material at simulation start
-        self.electron_mfp_energy_exponent = ELECTRON_MFP_ENERGY_EXPONENT
+        self.depletion_doping = DEPLETION_DOPING
+        self.depletion_width = 0.0   # [m] set from the material at the start of the simulation
         self.mean_mapping_constant = MEAN_MAPPING_CONSTANT
         self.is_carrier_electron = IS_CARRIER_ELECTRON
         self.fermi_level_lower_bound = FERMI_LEVEL_LOWER_BOUND

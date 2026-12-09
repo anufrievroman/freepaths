@@ -31,7 +31,7 @@ from freepaths.scattering_types import ScatteringTypes, Scattering
 def config(monkeypatch):
     """Electron settings on the shared config, restored after each test"""
     settings = dict(temp=300.0, media="Si", media_fermi_level=0.0, is_carrier_electron=True,
-                    electron_mfp=15e-9, doping_concentration=0, electron_mfp_energy_exponent=0,
+                    electron_mfp=15e-9, doping_concentration=0,
                     depletion_doping=0, surface_potential=0.0, mean_mapping_constant=None,
                     energy_step=1e-3, fermi_level_lower_bound=-0.2, fermi_level_upper_bound=0.2)
     for name, value in settings.items():

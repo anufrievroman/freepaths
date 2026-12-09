@@ -13,3 +13,6 @@
 /*.py
 !setup.py
 /.pytest_cache
+/validations/*/Results
+/validations/*/Fig_*.pdf
+/validations/*/*.png

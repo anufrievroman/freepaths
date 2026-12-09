@@ -1,13 +1,12 @@
 """Module that draws shape of the structure"""
 
 from matplotlib.patches import Rectangle
-from freepaths.config import cf
 from freepaths.scatterers import VerticalPlane
 
 def draw_structure_top_view(cf, color_holes="white", color_back="gray"):
     """Draw shape of the structure using patches from matplotlib"""
 
-    # Overal shape as gray area:
+    # Overall shape as gray area:
     patches = [
         Rectangle(
             (-1e6 * cf.width / 2, 0),
@@ -33,7 +32,6 @@ def draw_structure_top_view(cf, color_holes="white", color_back="gray"):
             patch = interface.get_patch(color_holes, cf)
             patches.extend(patch if isinstance(patch, list) else [patch])
 
-
     # Particle source areas as red patches:
     for source in cf.particles_sources:
         width_x = 1e6 * cf.width / 49 if source.size_x == 0 else 1e6 * source.size_x
@@ -51,7 +49,7 @@ def draw_structure_top_view(cf, color_holes="white", color_back="gray"):
 def draw_structure_side_view(cf, color_holes="white", color_back="gray"):
     """Draw shape of the structure using patches from matplotlib"""
 
-    # Overal shape as gray area:
+    # Overall shape as gray area:
     patches = [
         Rectangle(
             (0, -1e6 * cf.thickness/2),
@@ -60,11 +58,4 @@ def draw_structure_side_view(cf, color_holes="white", color_back="gray"):
             facecolor=color_back,
         )
     ]
-
-    # Interfaces as white patches (only HorizontalPlane is visible in this view; it is disabled for now):
-    # for interface in cf.interfaces:
-    #     if isinstance(interface, HorizontalPlane):
-    #         patch = interface.get_patch(color_holes, cf)
-    #         patches.extend(patch if isinstance(patch, list) else [patch])
-
     return patches

@@ -81,7 +81,7 @@ def mean_chord(size, hole=None, seed=31):
         hit = p + t * d
         pt = Probe(hit - EPS * d, d)
         st = ScatteringTypes()
-        SC.surface_scattering(pt, st, None)
+        SC.surface_scattering(pt, st)
         if not (st.walls or st.top_bottom or st.holes):
             # A hit within ~EPS of an edge, where the side-wall functions reject the new
             # direction (no_new_scattering) and register nothing. Rare; start over:

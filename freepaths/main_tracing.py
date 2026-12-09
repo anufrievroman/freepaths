@@ -18,7 +18,7 @@ from freepaths.electron import Electron, depletion_width
 from freepaths.phonon import Phonon
 from freepaths.flight import Flight
 from freepaths.options import SimulationMode
-from freepaths.data import ScatteringData, GeneralData, SegmentData, PathData, TriangleScatteringData
+from freepaths.data import ScatteringData, GeneralData, SegmentData, PathData
 from freepaths.post_computations import ElectronPostComputation
 from freepaths.progress import Progress
 from freepaths.materials import create_material
@@ -26,14 +26,10 @@ from freepaths.maps import ScatteringMap, ThermalMaps, DriftField
 from freepaths.output_info import output_general_information, output_scattering_information, output_parameter_warnings, output_electron_information
 from freepaths.animation import create_animation
 from freepaths.output_plots import plot_data
-from freepaths.scattering import surface_scattering
 
 
 class ParticleSimulator:
-    """
-    This class can simulate a number of particles and save all their data and then return it all
-    It is meant to be used as a worker for multiprocessing
-    """
+    """Worker that simulates a number of particles and returns their data"""
 
     def __init__(self, worker_id, mode: SimulationMode, total_particles, shared_list, output_trajectories_of, drift_field=None):
 
@@ -43,11 +39,9 @@ class ParticleSimulator:
                                         doping_concentration=cf.doping_concentration,
                                         is_carrier_electron=cf.is_carrier_electron)
 
-        # Frozen hydrodynamic drift field for this pass (None in the bootstrap pass and
-        # in non-hydrodynamic runs); read by momentum-conserving Normal scattering events:
+        # Drift field for Normal scattering events in the hydrodynamic mode:
         self.material.drift_field = drift_field
 
-        # Carrier surface-depletion dead-layer width (0 unless SURFACE_POTENTIAL and doping are set):
         cf.depletion_width = depletion_width(self.material)
 
         # Save some general information about the process:
@@ -57,33 +51,25 @@ class ParticleSimulator:
         self.result_queue = shared_list
         self.creation_time = time.time()
         self.output_trajectories_of = output_trajectories_of
-        self.number_of_electron_energy_levels = int((cf.energy_upper_bound-cf.energy_lower_bound)/cf.energy_step)
 
         # Initiate data structures:
         self.scatter_stats = ScatteringData()
         self.general_stats = GeneralData()
         self.segment_stats = SegmentData()
         self.path_stats = PathData()
-        self.places_stats = TriangleScatteringData()
         self.scatter_maps = ScatteringMap()
         self.thermal_maps = ThermalMaps() if mode is SimulationMode.PHONON_TRACING else None
 
-        self.total_thermal_conductivity = 0.0
-        self.interfaces_transmission_specular = 0
-        self.interfaces_transmission_diffuse = 0
-
-
     def simulate_particle(self, index):
-        # Initiate a particle and its flight:
+        """Simulate one particle and record its data"""
         if self.mode is SimulationMode.ELECTRON:
             particle = Electron(self.material)
         else:
             particle = Phonon(self.material, self.mode)
         flight = Flight(particle)
-        particle.flight = flight
 
         # Run this particle through the structure:
-        run_particle(particle, flight, self.scatter_stats, self.places_stats, self.segment_stats, self.thermal_maps, self.scatter_maps, self.material, self.mode)
+        run_particle(particle, flight, self.scatter_stats, self.segment_stats, self.thermal_maps, self.scatter_maps, self.material, self.mode)
 
         # Record the properties returned for this particle:
         self.general_stats.save_particle_data(particle, self.mode)
@@ -91,7 +77,7 @@ class ParticleSimulator:
 
         # Record trajectories of the first N particles:
         if index < self.output_trajectories_of:
-            self.path_stats.save_particle_path(flight) # FIXME: change method's name
+            self.path_stats.save_particle_path(flight)
 
     def simulate_particles(self, render_progress=False):
         """Simulate a number of particles and save data to shared datastructure"""
@@ -102,7 +88,6 @@ class ParticleSimulator:
 
         # Run simulation for each particle:
         for index in range(self.total_particles):
-            # render progress
             if render_progress:
                 progress.render(index, self.total_particles)
 
@@ -115,7 +100,6 @@ class ParticleSimulator:
         collected_data = {
             'scatter_stats': self.scatter_stats.dump_data(),
             'general_stats': self.general_stats.dump_data(),
-            'places_stats': self.places_stats.dump_data(),
             'segment_stats': self.segment_stats.dump_data(),
             'path_stats': self.path_stats.dump_data(),
             'scatter_maps': self.scatter_maps.dump_data(),
@@ -128,6 +112,7 @@ class ParticleSimulator:
 
 
 def worker_process(worker_id, mode: SimulationMode, total_particles, shared_list, output_trajectories_of, finished_workers, drift_field=None):
+    """Run a worker and report its crash to the main process"""
     signal.signal(signal.SIGINT, signal.SIG_IGN)
     try:
         # Create a particle simulator and run the simulation:
@@ -136,14 +121,9 @@ def worker_process(worker_id, mode: SimulationMode, total_particles, shared_list
 
         # Declare that the calculation is finished:
         finished_workers.value += 1
-    except Exception as e:
+    except Exception:
         logging.exception("Worker %d crashed", worker_id)
-        # Remonter l’info côté parent
-        shared_list.append({
-            "worker_id": worker_id,
-            "error": traceback.format_exc(),
-        })
-        # Optionnel : re‑lever pour un exitcode ≠ 0
+        shared_list.append({"worker_id": worker_id, "error": traceback.format_exc()})
         sys.exit(1)
 
 
@@ -164,12 +144,8 @@ def display_workers_finished(finished_workers):
 
 def run_pass(mode: SimulationMode, drift_field=None, total_particles=None):
     """
-    Launch all worker processes for one full sweep of the ensemble (one "pass"), with
-    the given frozen drift field, and return the collected result_list. In a
-    non-hydrodynamic run this is called exactly once; in hydrodynamic mode it is called
-    once per self-consistency pass, each time with the drift field frozen at the value
-    converged from the previous pass. total_particles overrides cf.number_of_particles
-    for this pass (used to run cheaper preruns than the reported run).
+    Run all particles over the workers with a given drift field and return the collected results.
+    Called once, or once per prerun in the hydrodynamic mode.
     """
     if total_particles is None:
         total_particles = cf.number_of_particles
@@ -196,7 +172,7 @@ def run_pass(mode: SimulationMode, drift_field=None, total_particles=None):
         processes.append(process)
         process.start()
 
-    # Start a seperate worker to display the number of workers that finished:
+    # Start a separate worker to display the number of workers that finished:
     worker_count_process = multiprocessing.Process(target=display_workers_finished, args=(finished_workers,))
     worker_count_process.start()
 
@@ -219,7 +195,6 @@ def run_pass(mode: SimulationMode, drift_field=None, total_particles=None):
 def merge_results(result_list, mode: SimulationMode):
     """Merge the per-worker data dictionaries from one pass into unified data structures."""
     scatter_stats = ScatteringData()
-    places_stats = TriangleScatteringData()
     general_stats = GeneralData()
     segment_stats = SegmentData()
     path_stats = PathData()
@@ -232,7 +207,6 @@ def merge_results(result_list, mode: SimulationMode):
     execution_time_list = []
     for collected_data in result_list:
         scatter_stats.read_data(collected_data['scatter_stats'])
-        places_stats.read_data(collected_data['places_stats'])
         general_stats.read_data(collected_data['general_stats'])
         segment_stats.read_data(collected_data['segment_stats'])
         path_stats.read_data(collected_data['path_stats'])
@@ -241,40 +215,28 @@ def merge_results(result_list, mode: SimulationMode):
             thermal_maps.read_data(collected_data['thermal_maps'])
         execution_time_list.append(collected_data['execution_time'])
 
-    return scatter_stats, places_stats, general_stats, segment_stats, path_stats, scatter_maps, thermal_maps, execution_time_list
+    return scatter_stats, general_stats, segment_stats, path_stats, scatter_maps, thermal_maps, execution_time_list
 
 
 def main(input_file, mode: SimulationMode):
-    """
-    This is the main function.
-    It should be used to simulate electron paths or phonon paths at low temperatures.
-    """
+    """Simulate phonons or electrons by tracing them through the structure"""
 
     sys.stdout.write(f'Simulation of {Fore.GREEN}{cf.output_folder_name}{Style.RESET_ALL}\n')
     start_time = time.time()
 
-    # Hydrodynamic mode first traces the ensemble in NUMBER_OF_HYDRODYNAMIC_PRERUNS
-    # preruns that only build the self-consistent drift field (frozen within each prerun,
-    # under-relaxed between them), then a final reported run that reads the converged field
-    # and supplies the reported statistics and maps. The reported run does NOT update the
-    # field (there is no pass after it), so unlike a plain "report the last of N passes"
-    # scheme the reported run reads the fully converged field. Everything non-hydrodynamic
-    # runs a single pass.
+    # The hydrodynamic mode converges the drift field in preruns before the reported run:
     hydrodynamic = cf.phonon_hydrodynamic and mode is SimulationMode.PHONON_TRACING
     number_of_preruns = cf.number_of_hydrodynamic_preruns if hydrodynamic else 0
     number_of_passes = number_of_preruns + 1
 
-    # Material instance for the momentum-susceptibility constant (drift-field derivation):
     hydro_material = create_material(cf.media, cf.temp,
                                     isotope_c13_concentration=cf.isotope_c13_concentration,
                                     doping_concentration=cf.doping_concentration,
                                     is_carrier_electron=cf.is_carrier_electron) if hydrodynamic else None
 
     drift_field = None
-    drift_convergence = []   # per-prerun (n, mean|u_fresh|, mean|u_field|, rel_change) for the convergence test
-    flux_profiles = []       # per-pass mid-length cross-width |J_y|(x), to watch it become parabolic
-    # Preruns only need to converge the field, so they can use fewer particles than the
-    # reported run (NUMBER_OF_HYDRODYNAMIC_PRERUN_PARTICLES; None = same as the reported run):
+    drift_convergence = []   # per prerun: number, mean |u| measured and carried over, relative change
+    flux_profiles = []       # per pass: cross-width heat flux profile at mid-length
     prerun_particles = cf.number_of_hydrodynamic_prerun_particles
     for pass_index in range(number_of_passes):
         is_reported_run = (pass_index == number_of_passes - 1)
@@ -290,18 +252,13 @@ def main(input_file, mode: SimulationMode):
 
         # Collect the results of this pass:
         sys.stdout.write('\nCollecting data from workers...\r')
-        (scatter_stats, places_stats, general_stats, segment_stats, path_stats,
+        (scatter_stats, general_stats, segment_stats, path_stats,
          scatter_maps, thermal_maps, execution_time_list) = merge_results(result_list, mode)
 
-        # During preruns, update the self-consistent drift field for the next pass. The
-        # freshly measured field is under-relaxed against the previous one (Robbins-Monro)
-        # for stability. The reported run still measures its drift (for the saved profile)
-        # but does not feed it back:
+        # Update the drift field for the next pass, under-relaxed against the previous one:
         if hydrodynamic and thermal_maps is not None:
             thermal_maps.calculate_drift_velocity(hydro_material)
 
-            # Cross-width heat-flux profile at mid-length, one per pass, so the profile can
-            # be watched evolving from blunt (bootstrap, no drift) toward parabolic (Poiseuille):
             ny = thermal_maps.heat_flux_map_y.shape[0]
             band = thermal_maps.heat_flux_map_y[int(0.35 * ny):int(0.65 * ny), :]
             flux_profiles.append(np.abs(band).mean(axis=0))
@@ -319,10 +276,7 @@ def main(input_file, mode: SimulationMode):
                         (1 - g) * drift_field.u_z + g * fresh.u_z,
                     )
 
-                # Convergence diagnostics: mean drift magnitude of the freshly measured
-                # field and of the (under-relaxed) field carried to the next prerun, plus
-                # the relative L1 change of that field vs the previous prerun. When the
-                # relative change flattens toward its noise floor, the preruns are adequate.
+                # Convergence of the drift field:
                 def _mean_mag(f):
                     mag = np.hypot(f.u_x, f.u_y)
                     return float(mag[mag > 0].mean()) if np.any(mag > 0) else 0.0
@@ -360,7 +314,7 @@ def main(input_file, mode: SimulationMode):
         shutil.copy(input_file, "Results/" + cf.output_folder_name)
     os.chdir("Results/" + cf.output_folder_name)
 
-    # Save the hydrodynamic-drift-field convergence trace (one row per prerun):
+    # Save the convergence of the drift field:
     if drift_convergence:
         np.savetxt("Data/Drift convergence.csv", np.array(drift_convergence), fmt="%1.4e", delimiter=",",
                    header="prerun, mean|u_fresh| (m/s), mean|u_field| (m/s), rel_change_of_field", encoding="utf-8")
@@ -377,12 +331,8 @@ def main(input_file, mode: SimulationMode):
         kappa_ph = None
         if os.path.isfile("Data/Thermal conductivity from MFP.csv"):
             try:
-                # The MC electrical conductivity is a solid-convention quantity: the TDF
-                # uses the bulk DOS, so holes enter only via the time-of-flight slowdown,
-                # which includes both hole-boundary scattering and tortuosity (detours),
-                # but not the (1 - porosity) carrier removal. The consistent phonon
-                # counterpart is kappa_solid = K_material / (1 + porosity/2), i.e.
-                # K_material with the tortuosity part of the Eucken factor applied:
+                # The electrical conductivity excludes the porosity, so the consistent phonon
+                # thermal conductivity is K_material / (1 + porosity/2):
                 data = np.atleast_1d(np.genfromtxt("Data/Thermal conductivity from MFP.csv", delimiter=',', skip_header=1)).flatten()
                 kappa_ph = float(data[0]) / (1 + float(data[1]) / 2)
             except Exception:
@@ -390,7 +340,7 @@ def main(input_file, mode: SimulationMode):
         elif os.path.isfile("Data/Average thermal conductivity.csv"):
             try:
                 data = np.genfromtxt("Data/Average thermal conductivity.csv", delimiter=',', skip_header=1)
-                kappa_ph = float(np.atleast_1d(data)[1])  # column 1 = av_mat_tc
+                kappa_ph = float(np.atleast_1d(data)[1])
             except Exception:
                 pass
         if kappa_ph is not None:
@@ -400,8 +350,6 @@ def main(input_file, mode: SimulationMode):
     sys.stdout.write("\rSaving raw data...")
     general_stats.write_into_files(mode)
     scatter_stats.write_into_files()
-    if cf.holes:
-        places_stats.write_into_files()
     segment_stats.write_into_files()
     if thermal_maps is not None:
         thermal_maps.write_into_files(mode)

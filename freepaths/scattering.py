@@ -1,11 +1,9 @@
 """
-Modules provides scattering processes on various complex objects.
-Each function determines whether the scattering should happen and
-call corresponding function for scattering on corresponding primitive.
+Module that checks for scattering on the boundaries of the structure.
+Each function determines whether the scattering happens and calls the scattering on the corresponding primitive.
 """
 
 from math import sqrt
-
 
 from freepaths.config import cf
 from freepaths.move import move
@@ -22,7 +20,7 @@ def internal_scattering(pt, flight, scattering_types):
 
 
 def reinitialization(pt, scattering_types):
-    """Re-thermalize (diffusely) particle when it comes back to one of the hot sides. Return true of particle was reinitialized"""
+    """Re-emit the particle diffusely when it comes back to a hot side, and return True if it did"""
     x, y, _ = move(pt, cf.timestep)
 
     if cf.hot_side_position_bottom and y < 0:
@@ -75,7 +73,7 @@ def floor_scattering(pt, scattering_types, x, y, z, depletion=0.0):
 
 
 def ceiling_scattering(pt, scattering_types, x, y, z, depletion=0.0):
-    """Check if the particle hits the ceiling surface (inset by the carrier dead layer) and if this place has a pillar and output new vector"""
+    """Check if the particle hits the ceiling surface (inset by the carrier dead layer) or the top of a pillar"""
     if z <= cf.thickness / 2 - depletion:
         return
     if cf.pillars:
@@ -96,28 +94,23 @@ def ceiling_scattering(pt, scattering_types, x, y, z, depletion=0.0):
         scattering_types.top_bottom = in_plane_surface_scattering(pt, cf.top_roughness)
 
 
-# A scattering event changes the direction, and the new direction can cross a boundary that was
-# checked with the old one: e.g. a diffuse redraw on the ceiling right next to a side wall points
-# straight out through the wall. So the boundaries are checked again with every new direction,
-# up to this many passes, until the step is clear:
+# A new direction can cross a boundary that was checked with the old one, so the boundaries
+# are checked again after each scattering, up to this many passes:
 MAX_SCATTERING_PASSES = 4
 
 
-def surface_scattering(pt, scattering_types, triangle_scattering_places):
+def surface_scattering(pt, scattering_types):
     """Check for a surface scattering on this step, until the step with the final direction is clear"""
     direction = (pt.theta, pt.phi)
-    _surface_scattering_pass(pt, scattering_types, triangle_scattering_places)
+    _surface_scattering_pass(pt, scattering_types)
 
-    # Only a step whose direction was changed by a scattering event needs another look (a few % of steps):
     for _ in range(MAX_SCATTERING_PASSES - 1):
         if (pt.theta, pt.phi) == direction:
             break
         direction = (pt.theta, pt.phi)
         this_pass = ScatteringTypes()
-        # An interface already met on this step is not met again: a transmitted particle still has to
-        # cross the plane, and that crossing is the transmission itself, not a second encounter:
-        _surface_scattering_pass(pt, this_pass, triangle_scattering_places,
-                                 check_interfaces=scattering_types.interfaces is None)
+        # An interface already met on this step is not met again, since a transmitted particle still crosses it:
+        _surface_scattering_pass(pt, this_pass, check_interfaces=scattering_types.interfaces is None)
         for name, value in vars(this_pass).items():
             if value is not None:
                 setattr(scattering_types, name, value)
@@ -126,14 +119,13 @@ def surface_scattering(pt, scattering_types, triangle_scattering_places):
     pt.correct_angle()
 
 
-def _surface_scattering_pass(pt, scattering_types, triangle_scattering_places, check_interfaces=True):
+def _surface_scattering_pass(pt, scattering_types, check_interfaces=True):
     """Check every boundary once against the step with the current direction"""
 
     # Preliminary move to see if particle would cross something:
     x, y, z = move(pt, cf.timestep)
 
-    # Carrier surface-depletion dead layer: carriers (electrons/holes) are excluded within
-    # `depletion` of every free surface. Phonons are unaffected (gated on particle type).
+    # Carriers are excluded from the surface depletion layer:
     depletion = cf.depletion_width if pt.type is ParticleType.ELECTRON else 0.0
 
     # Scattering on top and bottom surfaces:

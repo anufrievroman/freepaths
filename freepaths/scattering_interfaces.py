@@ -1,12 +1,9 @@
-"""Module that provides scattering functions on through the interfaces made of other materials"""
+"""Module that provides scattering functions for transmission through thin layers of other materials"""
 
 from math import pi, cos, sin, acos
 from random import random
 
 from freepaths.scattering_types import Scattering
-
-# Single definitions, shared with the free-surface primitives (scatterers.py star-imports
-# both modules, so a second definition here would shadow the original):
 from freepaths.scattering_primitives import specularity, no_new_scattering, lambert_angles
 
 
