@@ -30,9 +30,10 @@ def run(input_file, mode, **parameters):
         subprocess.run(["freepaths", *mode, path], check=True)
 
 
-# Diffusive limit: bulk gray medium with an increasing number of particles, and by MFP sampling:
+# Diffusive limit: bulk gray medium with an increasing number of particles, four runs each, and by MFP sampling:
 for particles in [500, 1000, 2000, 4000, 8000, 16000]:
-    run("gray_box.py", [], OUTPUT_FOLDER_NAME=f"Diffusive N={particles}", NUMBER_OF_PARTICLES=particles)
+    for repeat in range(1, 5):
+        run("gray_box.py", [], OUTPUT_FOLDER_NAME=f"Diffusive N={particles} run {repeat}", NUMBER_OF_PARTICLES=particles)
 run("gray_box.py", ["-s"], OUTPUT_FOLDER_NAME="Diffusive MFP sampling", NUMBER_OF_PARTICLES=300)
 
 # Ballistic limit: no internal scattering, specular walls:

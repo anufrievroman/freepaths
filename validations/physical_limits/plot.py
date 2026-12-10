@@ -45,11 +45,12 @@ def fuchs_sondheimer(delta):
 
 # Diffusive limit vs number of particles:
 particles = [500, 1000, 2000, 4000, 8000, 16000]
-kappa = np.array([fourier(f"Diffusive N={n}") for n in particles])
+runs = np.array([[fourier(f"Diffusive N={n} run {r}")[0] for r in range(1, 5)] for n in particles])
+kappa = np.column_stack([runs.mean(axis=1), runs.std(axis=1, ddof=1)])   # mean and spread of the four runs
 mfp_sampling = np.loadtxt("Results/Diffusive MFP sampling/Data/Thermal conductivity from MFP.csv", delimiter=',')[0]
 fig, ax = plt.subplots()
 ax.axhline(KAPPA_BULK, **THEORY, label='Exact, $C v^2 \\tau / 3$')
-ax.errorbar(particles, kappa[:, 0], kappa[:, 1], **FREEPATHS, label='FreePATHS (Fourier)')
+ax.errorbar(particles, kappa[:, 0], kappa[:, 1], **FREEPATHS, label='FreePATHS (Fourier), four runs')
 ax.set(xscale='log', xlabel='Number of particles', ylabel='Thermal conductivity (W/m·K)')
 ax.legend()
 ax.xaxis.set_major_formatter(FormatStrFormatter('%g'))

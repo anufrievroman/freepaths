@@ -18,15 +18,15 @@ INCLUDE_INTERNAL_SCATTERING        = True
 
 WIDTH                              = 300e-9
 THICKNESS                          = 300e-9
-LENGTH                             = 1200e-9
+LENGTH                             = 2400e-9
 
 SIDE_WALL_ROUGHNESS                = 0.0
 TOP_ROUGHNESS                      = 0.0
 BOTTOM_ROUGHNESS                   = 0.0
 
 TIMESTEP                           = 0.5e-12
-NUMBER_OF_TIMESTEPS                = 200_000
-NUMBER_OF_VIRTUAL_TIMESTEPS        = 400_000
+NUMBER_OF_TIMESTEPS                = 800_000
+NUMBER_OF_VIRTUAL_TIMESTEPS        = 1_600_000
 NUMBER_OF_STABILIZATION_TIMEFRAMES = 4
 LOW_MEMORY_USAGE                   = True
 
