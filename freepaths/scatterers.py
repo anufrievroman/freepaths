@@ -597,8 +597,7 @@ class ParabolaTop(Hole):
         else:
             scattering_types.walls = Scattering.DIFFUSE
             for _ in range(10):
-                # Lambert distribution
-                pt.theta, pt.phi = lambert_angles(normal_theta - pi / 2)
+                pt.theta, pt.phi = diffuse_angles(pt, cf.side_wall_roughness, normal_theta - pi / 2)
 
                 # Accept the angles only if they do not immediately cause new scattering:
                 if no_new_scattering(pt, cf):
@@ -645,8 +644,7 @@ class ParabolaBottom(Hole):
         else:
             scattering_types.walls = Scattering.DIFFUSE
             for _ in range(10):
-                # Lambertian distribution
-                pt.theta, pt.phi = lambert_angles(normal_theta - pi / 2)
+                pt.theta, pt.phi = diffuse_angles(pt, cf.side_wall_roughness, normal_theta - pi / 2)
 
                 # Accept the angles only if they do not immediately cause new scattering:
                 if no_new_scattering(pt, cf):

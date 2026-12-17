@@ -4,7 +4,7 @@ from math import pi, cos, sin, acos
 from random import random
 
 from freepaths.scattering_types import Scattering
-from freepaths.scattering_primitives import specularity, no_new_scattering, lambert_angles
+from freepaths.scattering_primitives import specularity, no_new_scattering, diffuse_angles
 
 
 def vertical_surface_left_scattering_2T(pt, roughness, cf, is_diffuse=False):
@@ -22,10 +22,10 @@ def vertical_surface_left_scattering_2T(pt, roughness, cf, is_diffuse=False):
     # Diffuse scattering:
     else:
 
-        # Lambert cosine distribution, redrawn if the new direction would immediately leave the domain
+        # Redrawn if the new direction would immediately leave the domain
         # (near an edge with the ceiling or floor). The event is diffuse whatever the draw:
         for attempt in range(10):
-            pt.theta, pt.phi = lambert_angles(-pi/2)
+            pt.theta, pt.phi = diffuse_angles(pt, roughness, -pi/2, is_emission=is_diffuse)
             if no_new_scattering(pt, cf):
                 break
         return Scattering.DIFFUSE
@@ -46,10 +46,10 @@ def vertical_surface_right_scattering_2T(pt, roughness, cf, is_diffuse=False):
     # Diffuse scattering:
     else:
 
-        # Lambert cosine distribution, redrawn if the new direction would immediately leave the domain
+        # Redrawn if the new direction would immediately leave the domain
         # (near an edge with the ceiling or floor). The event is diffuse whatever the draw:
         for attempt in range(10):
-            pt.theta, pt.phi = lambert_angles(+pi/2)
+            pt.theta, pt.phi = diffuse_angles(pt, roughness, +pi/2, is_emission=is_diffuse)
             if no_new_scattering(pt, cf):
                 break
         return Scattering.DIFFUSE

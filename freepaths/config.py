@@ -142,6 +142,7 @@ class Config:
         self.bottom_roughness = BOTTOM_ROUGHNESS
         self.pillar_top_roughness = PILLAR_TOP_ROUGHNESS
         self.interface_roughness = INTERFACE_ROUGHNESS
+        self.legacy_lambert_scattering = LEGACY_LAMBERT_SCATTERING
 
         # Hole array parameters:
         self.holes = HOLES

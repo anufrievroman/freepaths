@@ -103,6 +103,7 @@ TOP_ROUGHNESS                    = 0.2e-9
 BOTTOM_ROUGHNESS                 = 0.2e-9
 PILLAR_TOP_ROUGHNESS             = 0.2e-9
 INTERFACE_ROUGHNESS              = 0.2e-9
+LEGACY_LAMBERT_SCATTERING        = True   # True = diffuse directions follow cos(a); False = (1 - p(a))*cos(a), with p the specularity
 
 # Holes and pillars:
 HOLES                            = []

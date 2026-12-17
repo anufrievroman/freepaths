@@ -40,6 +40,28 @@ def lambert_angles(normal_theta, normal_phi=0.0):
     return atan2(d_x, d_y), asin(max(-1.0, min(1.0, d_z)))
 
 
+def diffuse_angles(pt, roughness, normal_theta, normal_phi=0.0, is_emission=False):
+    """
+    Draw (theta, phi) of a phonon scattered diffusely on a rough surface with the normal (normal_theta, normal_phi).
+    With LEGACY_LAMBERT_SCATTERING, or for the emission from a hot side, it is the Lambert law, cos(a).
+    Otherwise it is (1 - p(a))*cos(a), with p(a) the specularity at the outgoing angle a. This keeps phonons in
+    equilibrium with the walls (detailed balance) when the specularity depends on the angle.
+    Ref. Maurer, Mei & Knezevic, arXiv:1602.07735.
+    """
+    from freepaths.config import cf     # config imports this module, so it cannot be imported at the top
+
+    theta, phi = lambert_angles(normal_theta, normal_phi)
+    if cf.legacy_lambert_scattering or is_emission:
+        return theta, phi
+
+    # Accept the Lambert direction with the probability of the diffuse scattering at this angle:
+    while True:
+        cos_a = cos(phi)*cos(normal_phi)*cos(theta - normal_theta) + sin(phi)*sin(normal_phi)
+        if random() >= specularity(acos(max(-1.0, min(1.0, cos_a))), roughness, pt):
+            return theta, phi
+        theta, phi = lambert_angles(normal_theta, normal_phi)
+
+
 def random_scattering(pt):
     """Scattering in a random direction"""
     pt.theta = -pi + random()*2*pi
@@ -62,10 +84,10 @@ def vertical_surface_left_scattering(pt, roughness, cf, is_diffuse=False):
     # Diffuse scattering:
     else:
 
-        # Lambert cosine distribution, redrawn if the new direction would immediately leave the domain
+        # Redrawn if the new direction would immediately leave the domain
         # (near an edge with the ceiling or floor). The event is diffuse whatever the draw:
         for attempt in range(10):
-            pt.theta, pt.phi = lambert_angles(-pi/2)
+            pt.theta, pt.phi = diffuse_angles(pt, roughness, -pi/2, is_emission=is_diffuse)
             if no_new_scattering(pt, cf):
                 break
         return Scattering.DIFFUSE
@@ -86,10 +108,10 @@ def vertical_surface_right_scattering(pt, roughness, cf, is_diffuse=False):
     # Diffuse scattering:
     else:
 
-        # Lambert cosine distribution, redrawn if the new direction would immediately leave the domain
+        # Redrawn if the new direction would immediately leave the domain
         # (near an edge with the ceiling or floor). The event is diffuse whatever the draw:
         for attempt in range(10):
-            pt.theta, pt.phi = lambert_angles(+pi/2)
+            pt.theta, pt.phi = diffuse_angles(pt, roughness, +pi/2, is_emission=is_diffuse)
             if no_new_scattering(pt, cf):
                 break
         return Scattering.DIFFUSE
@@ -108,7 +130,7 @@ def horizontal_surface_down_scattering(pt, roughness, is_diffuse=False):
         return Scattering.SPECULAR
 
     # Diffuse scattering:
-    pt.theta, pt.phi = lambert_angles(pi)
+    pt.theta, pt.phi = diffuse_angles(pt, roughness, pi, is_emission=is_diffuse)
     return Scattering.DIFFUSE
 
 
@@ -125,7 +147,7 @@ def horizontal_surface_up_scattering(pt, roughness, is_diffuse=False):
         return Scattering.SPECULAR
 
     # Diffuse scattering:
-    pt.theta, pt.phi = lambert_angles(0)
+    pt.theta, pt.phi = diffuse_angles(pt, roughness, 0, is_emission=is_diffuse)
     return Scattering.DIFFUSE
 
 
@@ -143,7 +165,7 @@ def inclined_surfaces_down_scattering(pt, beta, x, x0, roughness):
         return Scattering.SPECULAR
 
     # Diffuse scattering:
-    pt.theta, pt.phi = lambert_angles(normal_theta)
+    pt.theta, pt.phi = diffuse_angles(pt, roughness, normal_theta)
     return Scattering.DIFFUSE
 
 
@@ -161,7 +183,7 @@ def inclined_surfaces_up_scattering(pt, beta, x, x0, roughness):
         return Scattering.SPECULAR
 
     # Diffuse scattering:
-    pt.theta, pt.phi = lambert_angles(normal_theta)
+    pt.theta, pt.phi = diffuse_angles(pt, roughness, normal_theta)
     return Scattering.DIFFUSE
 
 
@@ -178,7 +200,7 @@ def in_plane_surface_scattering(pt, roughness):
         return Scattering.SPECULAR
 
     # Diffuse scattering:
-    pt.theta, pt.phi = lambert_angles(0, -sign(pt.phi)*pi/2)
+    pt.theta, pt.phi = diffuse_angles(pt, roughness, 0, -sign(pt.phi)*pi/2)
     return Scattering.DIFFUSE
 
 
@@ -194,10 +216,10 @@ def circle_outer_scattering(pt, tangent_theta, y, y0, roughness, cf):
         pt.theta = - pt.theta - pi + 2*tangent_theta
         return Scattering.SPECULAR
 
-    # Diffuse scattering. Lambert cosine distribution, redrawn if the new direction would
+    # Diffuse scattering, redrawn if the new direction would
     # immediately leave the domain. The event is diffuse whatever the draw:
     for attempt in range(10):
-        pt.theta, pt.phi = lambert_angles(tangent_theta - pi*(y < y0))
+        pt.theta, pt.phi = diffuse_angles(pt, roughness, tangent_theta - pi*(y < y0))
         if no_new_scattering(pt, cf):
             break
     return Scattering.DIFFUSE
@@ -222,5 +244,5 @@ def oriented_surface_scattering(pt, normal_theta, normal_phi, roughness):
         return Scattering.SPECULAR
 
     # Diffuse scattering:
-    pt.theta, pt.phi = lambert_angles(normal_theta, normal_phi)
+    pt.theta, pt.phi = diffuse_angles(pt, roughness, normal_theta, normal_phi)
     return Scattering.DIFFUSE
