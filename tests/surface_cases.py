@@ -231,16 +231,28 @@ def build_cases():
     cases.append(("parabola top wall", make_cf(holes=[H.ParabolaTop(tip=3e-6, focus=focus)]), parabola(True, 3e-6), "surface"))
     cases.append(("parabola bottom wall", make_cf(holes=[H.ParabolaBottom(tip=1e-6, focus=focus)]), parabola(False, 1e-6), "surface"))
 
-    # Pillar wall, hit from inside the pillar; the normal points to the pillar axis:
-    pillar_radius, pillar_height = 150e-9, 300e-9
+    # Pillar walls and tops, hit from inside the pillar. The wall angle is measured inside the pillar from its base,
+    # so the normal, pointing into the pillar, turns down for walls that meet above and up for walls that open:
+    pillar_radius, pillar_height = 250e-9, 300e-9
+    for degrees in (55, 75, 90, 120):
+        angle = np.radians(degrees)
+        pillar_cf = make_cf(pillars=[H.CircularPillar(x=X0, y=Y0, diameter=2 * pillar_radius, height=pillar_height, wall_angle=angle)])
 
-    def pillar(r):
-        a = 2 * pi * r.random()
-        radial = np.array([np.cos(a), np.sin(a), 0.0])
-        z = T/2 + pillar_height * r.uniform(0.1, 0.9)
-        return np.array([X0 + pillar_radius * radial[0], Y0 + pillar_radius * radial[1], z]), -radial
-    cases.append(("pillar wall", make_cf(pillars=[H.CircularPillar(x=X0, y=Y0, diameter=2 * pillar_radius, height=pillar_height)]),
-                  pillar, "surface"))
+        def pillar_wall(r, angle=angle):
+            a, h = 2 * pi * r.random(), pillar_height * r.uniform(0.1, 0.9)
+            radius = pillar_radius - h * np.cos(angle) / np.sin(angle)
+            radial = np.array([np.cos(a), np.sin(a), 0.0])
+            return (np.array([X0, Y0, T/2 + h]) + radius * radial,
+                    -np.sin(angle) * radial + np.array([0.0, 0.0, -np.cos(angle)]))
+
+        def pillar_top(r, angle=angle):
+            a = 2 * pi * r.random()
+            radius = (pillar_radius - pillar_height * np.cos(angle) / np.sin(angle)) * 0.9 * np.sqrt(r.random())
+            return (np.array([X0 + radius * np.cos(a), Y0 + radius * np.sin(a), T/2 + pillar_height]), np.array([0.0, 0.0, -1.0]))
+
+        name = "pillar wall" if degrees == 90 else f"pillar wall {degrees} deg"
+        cases.append((name, pillar_cf, pillar_wall, "surface"))
+    cases.append(("pillar top", pillar_cf, pillar_top, "surface"))
 
     # Vertical interface, with the transmission forced to 0.5 so both branches are well sampled,
     # and equal group velocities on both sides, so a specular transmission goes straight through:

@@ -150,9 +150,11 @@ class ThermalMaps(Maps):
             self.crystal_momentum_map_z = np.zeros((cf.number_of_pixels_y, cf.number_of_pixels_x))
 
     def calculate_pixel_volumes(self, number_of_pixels_x, number_of_pixels_y):
-        """Calculate a map showing if the pixel contains material (1) or a hole (0)"""
+        """Calculate the volume of material in each pixel, relative to a pixel of the flat structure:
+        1 in the material, 0 in a hole, and more than 1 under a pillar"""
+        pillar_volume_ratios = self.calculate_pillar_volumes(number_of_pixels_x, number_of_pixels_y)
         if not cf.holes:
-            return np.ones((number_of_pixels_y, number_of_pixels_x))
+            return 1 + pillar_volume_ratios
         pixel_volume_ratios = np.zeros((number_of_pixels_y, number_of_pixels_x))
         for x_index in range(number_of_pixels_x):
             for y_index in range(number_of_pixels_y):
@@ -163,7 +165,17 @@ class ThermalMaps(Maps):
 
                 pixel_volume_ratios[y_index, x_index] = not any(hole.is_inside(x_coord, y_coord, None, cf) for hole in cf.holes)
 
-        return pixel_volume_ratios
+        return pixel_volume_ratios * (1 + pillar_volume_ratios)
+
+    def calculate_pillar_volumes(self, number_of_pixels_x, number_of_pixels_y, points_per_pixel=10):
+        """Calculate the volume of pillars above each pixel, relative to the volume of the pixel"""
+        shape = (number_of_pixels_y, points_per_pixel, number_of_pixels_x, points_per_pixel)
+        x = -cf.width / 2 + cf.width * (np.arange(shape[2] * shape[3]) + 0.5) / (shape[2] * shape[3])
+        y = cf.length * (np.arange(shape[0] * shape[1]) + 0.5) / (shape[0] * shape[1])
+        heights = np.zeros((len(y), len(x)))
+        for pillar in cf.pillars:
+            heights = np.maximum(heights, pillar.height_at(x, y[:, np.newaxis]))
+        return heights.reshape(shape).mean(axis=(1, 3)) / cf.thickness
 
     def add_energy_to_maps(self, pt, timestep_number, material):
         """
@@ -324,7 +336,7 @@ class ThermalMaps(Maps):
         np.savetxt("Data/Thermal conductivity.csv", data_tc, fmt='%1.3e', delimiter=",", header="t(ns), K_eff (W/mK), K_mat (W/mK)", encoding='utf-8')
         np.savetxt("Data/Average thermal conductivity.csv", data_av_tc, fmt='%1.3e', delimiter=",",
                    header="K_eff (W/mK), K_mat (W/mK), error_eff (W/mK), error_mat (W/mK), Av. start (ns), Av. end (ns)", encoding='utf-8')
-        np.savetxt("Data/Pixel volumes.csv", self.vol_pixel_ratio, fmt='%1i', delimiter=",", encoding='utf-8')
+        np.savetxt("Data/Pixel volumes.csv", self.vol_pixel_ratio, fmt='%1.4g', delimiter=",", encoding='utf-8')
         np.savetxt("Data/Thermal map.csv", self.thermal_map, fmt='%1.2e', delimiter=",", encoding='utf-8')
         np.savetxt("Data/Heat flux map xy.csv", self.heat_flux_map_xy, fmt='%1.2e', delimiter=",", encoding='utf-8')
         np.savetxt("Data/Heat flux map x.csv", self.heat_flux_map_x, fmt='%1.2e', delimiter=",", encoding='utf-8')

@@ -1,6 +1,6 @@
 """Module that contains the classes of holes, pillars and interfaces, with their scattering methods"""
 
-from math import atan, sqrt, tan, cos, sin, acos
+from math import atan, atan2, sqrt, tan, cos, sin, acos
 from numpy import pi, array, linspace, column_stack, vstack
 from random import random
 from matplotlib.patches import Rectangle, Circle, Polygon
@@ -661,38 +661,113 @@ class ParabolaBottom(Hole):
         return Polygon(polygon_point * 1e6, closed=True, facecolor=color_holes,)
 
 
-class CircularPillar():
-    """Shape of a circular pillar"""
+class Pillar:
+    """Base class of pillars, which stand on the top surface of the structure"""
+
+    def distance_outside(self, x, y, z, cf, depletion=0.0) -> float:
+        """Horizontal distance from the point to the wall, negative inside the pillar"""
+
+    def height_at(self, x, y):
+        """Height of the pillar material above the point (x, y) of its base plane, zero outside the pillar"""
+
+    def scatter(self, pt, scattering_types, x, y, z, cf, depletion=0.0):
+        """Scatter a particle that is in the pillar, or enters it, if its step to (x, y, z) crosses the wall or the top"""
+
+    def get_patch(self, color_holes, cf):
+        """Create a matplotlib patch in the shape of the pillar"""
+
+
+class CircularPillar(Pillar):
+    """
+    Circular pillar on top of the structure, with a vertical or inclined wall.
+    The diameter is given at the base. The wall angle [radians] is measured inside the pillar, between the base
+    and the wall: the pillar narrows towards the top below pi/2 and widens above pi/2.
+    """
 
     def __init__(self, x=0, y=0, diameter=200e-9, height=300e-9, wall_angle=pi / 2):
         self.x0 = x
         self.y0 = y
         self.diameter = diameter
         self.height = height
-        if wall_angle != pi / 2:
-            logging.warning("CircularPillar: wall_angle is not supported, the pillar walls are vertical")
+        self.wall_angle = wall_angle
+        if not 0 < wall_angle < pi:
+            raise ValueError("CircularPillar: wall_angle must be between 0 and pi (in radians)")
 
-    def check_if_scattering(self, pt, scattering_types, x, y, z, cf):
-        """Check if a particle strikes a circular pillar and calculate new direction"""
+        # Change of the radius per unit of height:
+        self.slope = 0.0 if wall_angle == pi / 2 else -1 / tan(wall_angle)
+        if diameter / 2 + self.slope * height < -1e-12:
+            raise ValueError("CircularPillar: walls with this wall_angle meet below the height of the pillar")
 
-        radius = self.diameter / 2
-        distance_from_pillar_center = sqrt((x - self.x0) ** 2 + (y - self.y0) ** 2)
-        step = 2 * pt.speed * cf.timestep
+    def radius_at(self, z, cf, depletion=0.0):
+        """Radius of the pillar at the coordinate z, reduced by the carrier depletion width along the wall normal"""
+        return self.diameter / 2 + self.slope * (z - cf.thickness / 2) - depletion / sin(self.wall_angle)
 
-        # If particle crosses the pillar boundary. Third condition is to exclude all other pillars:
-        if (
-            distance_from_pillar_center >= radius
-            and z > cf.thickness / 2
-            and distance_from_pillar_center < radius + step
-        ):
-            # Calculate angle to the surface and specular scattering probability:
-            tangent_theta = atan((x - self.x0) / (y - self.y0))
-            scattering_types.pillars = circle_inner_scattering(
-                pt, tangent_theta, y, self.y0, cf.pillar_roughness
-            )
+    def height_at(self, x, y):
+        """Height of the pillar material above the point (x, y) of its base plane, zero outside the pillar"""
+        distance = np.hypot(x - self.x0, y - self.y0)
+        base_radius = self.diameter / 2
+        top_radius = base_radius + self.slope * self.height
+        if self.slope == 0:
+            return np.where(distance <= base_radius, self.height, 0.0)
+
+        # Between the radii of the base and the top, the material is below the wall, or above it in a widening pillar:
+        wall_height = np.clip((distance - base_radius) / self.slope, 0.0, self.height)
+        partial = wall_height if self.slope < 0 else self.height - wall_height
+        return np.where(distance <= min(base_radius, top_radius), self.height,
+                        np.where(distance <= max(base_radius, top_radius), partial, 0.0))
+
+    def distance_outside(self, x, y, z, cf, depletion=0.0):
+        """Horizontal distance from the point to the wall, negative inside the pillar"""
+        return sqrt((x - self.x0) ** 2 + (y - self.y0) ** 2) - self.radius_at(z, cf, depletion)
+
+    def wall_crossing(self, pt, step, cf, depletion):
+        """Fraction of the step at which the particle crosses the wall on its way out"""
+        x, y = pt.x - self.x0, pt.y - self.y0
+        radius = self.radius_at(pt.z, cf, depletion)
+        radius_change = self.slope * step[2]
+
+        # Solve |r + t*dr| = radius + t*radius_change, for the crossing from inside to outside:
+        a = step[0]**2 + step[1]**2 - radius_change**2
+        b = x * step[0] + y * step[1] - radius * radius_change
+        c = x**2 + y**2 - radius**2
+        root = sqrt(max(0.0, b**2 - a * c))
+        if b > 0:
+            fraction = -c / (b + root)
+        else:
+            fraction = (root - b) / a if a > 0 else 1.0
+        return min(1.0, max(0.0, fraction))
+
+    def scatter(self, pt, scattering_types, x, y, z, cf, depletion=0.0):
+        """Scatter a particle that is in the pillar, or enters it, if its step to (x, y, z) crosses the wall or the top"""
+        step = (x - pt.x, y - pt.y, z - pt.z)
+        base = cf.thickness / 2 - depletion
+        top = base + self.height
+
+        # Part of the step before the particle crosses the plane of the top or the base:
+        is_above_top = z > top and step[2] > 0
+        fraction = 1.0
+        if is_above_top:
+            fraction = max(0.0, (top - pt.z) / step[2])
+        elif z < base < pt.z:
+            fraction = (base - pt.z) / step[2]
+
+        # The wall is reached before this plane:
+        end = [start + fraction * change for start, change in zip((pt.x, pt.y, pt.z), step)]
+        if self.distance_outside(*end, cf, depletion) > 0:
+            fraction = self.wall_crossing(pt, step, cf, depletion)
+            normal_theta = atan2(self.x0 - pt.x - fraction * step[0], self.y0 - pt.y - fraction * step[1])
+            normal_phi = self.wall_angle - pi / 2
+
+            # A particle already returning to the pillar is left alone:
+            outward = (cos(pt.theta - normal_theta) * cos(pt.phi) * cos(normal_phi) + sin(pt.phi) * sin(normal_phi)) < 0
+            if outward:
+                scattering_types.pillars = oriented_surface_scattering(pt, normal_theta, normal_phi, cf.pillar_roughness)
+
+        elif is_above_top:
+            scattering_types.top_bottom = in_plane_surface_scattering(pt, cf.pillar_top_roughness)
 
     def get_patch(self, color_holes, cf):
-        """Create a patch in the shape of the hole to use in the plots"""
+        """Create a patch in the shape of the pillar base to use in the plots"""
         return Circle((1e6 * self.x0, 1e6 * self.y0), 1e6 * self.diameter / 2, facecolor=color_holes,)
 
 

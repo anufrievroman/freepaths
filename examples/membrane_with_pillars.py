@@ -1,4 +1,4 @@
-"""Config file to simulate a membrane with square lattice of pillars on the surface"""
+"""Config file to simulate a membrane with pillars"""
 
 # General parameters:
 OUTPUT_FOLDER_NAME             = 'Membrane with pillars'
@@ -38,14 +38,16 @@ PARTICLE_SOURCES               = [Source(x=0, y=0, z=0, size_x=WIDTH,  size_y=0,
 # Roughness [m]:
 SIDE_WALL_ROUGHNESS            = 2e-9
 HOLE_ROUGHNESS                 = 2e-9
+PILLAR_ROUGHNESS               = 2e-9
+PILLAR_TOP_ROUGHNESS           = 0.2e-9
 TOP_ROUGHNESS                  = 0.2e-9
 BOTTOM_ROUGHNESS               = 0.2e-9
 
-# Lattice of pillars:
+# Lattice of pillars with inclined walls:
 PILLARS = []
 period = 300e-9
 for row in range(3):
     for column in range(3):
         x = - 2 * period / 2 + column * period
         y = (row + 1) * period
-        PILLARS.append(CircularPillar(x=x, y=y, diameter=150e-9, height=200e-9))
+        PILLARS.append(CircularPillar(x=x, y=y, diameter=150e-9, height=200e-9, wall_angle=np.radians(80)))

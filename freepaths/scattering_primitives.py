@@ -203,18 +203,24 @@ def circle_outer_scattering(pt, tangent_theta, y, y0, roughness, cf):
     return Scattering.DIFFUSE
 
 
-def circle_inner_scattering(pt, tangent_theta, y, y0, roughness):
-    """Scattering from the inner surface of the circle"""
+def oriented_surface_scattering(pt, normal_theta, normal_phi, roughness):
+    """Scattering from a surface of any orientation, with the normal (normal_theta, normal_phi) pointing to the particle"""
+
+    # Direction of the particle, and its projection on the normal:
+    d = (sin(pt.theta)*cos(pt.phi), cos(pt.theta)*cos(pt.phi), sin(pt.phi))
+    n = (sin(normal_theta)*cos(normal_phi), cos(normal_theta)*cos(normal_phi), sin(normal_phi))
+    projection = d[0]*n[0] + d[1]*n[1] + d[2]*n[2]
 
     # Calculate angle to the surface normal and specular scattering probability:
-    a = acos(abs(cos(pt.phi)*cos(pt.theta - tangent_theta)))
+    a = acos(min(1.0, abs(projection)))
     p = specularity(a, roughness, pt)
 
-    # Specular scattering:
+    # Specular scattering, d' = d - 2(d*n)n:
     if random() < p:
-        pt.theta = - pt.theta - pi + 2*tangent_theta
+        d_x, d_y, d_z = (d_i - 2*projection*n_i for d_i, n_i in zip(d, n))
+        pt.theta, pt.phi = atan2(d_x, d_y), asin(max(-1.0, min(1.0, d_z)))
         return Scattering.SPECULAR
 
     # Diffuse scattering:
-    pt.theta, pt.phi = lambert_angles(tangent_theta + pi*(y >= y0))
+    pt.theta, pt.phi = lambert_angles(normal_theta, normal_phi)
     return Scattering.DIFFUSE

@@ -3,8 +3,6 @@ Module that checks for scattering on the boundaries of the structure.
 Each function determines whether the scattering happens and calls the scattering on the corresponding primitive.
 """
 
-from math import sqrt
-
 from freepaths.config import cf
 from freepaths.hole_grid import HoleGrid
 from freepaths.move import move
@@ -74,25 +72,27 @@ def floor_scattering(pt, scattering_types, x, y, z, depletion=0.0):
 
 
 def ceiling_scattering(pt, scattering_types, x, y, z, depletion=0.0):
-    """Check if the particle hits the ceiling surface (inset by the carrier dead layer) or the top of a pillar"""
-    if z <= cf.thickness / 2 - depletion:
+    """Check if the particle hits the ceiling surface (inset by the carrier dead layer), or the surface of a pillar"""
+    ceiling = cf.thickness / 2 - depletion
+    if z <= ceiling and (pt.z <= ceiling or not cf.pillars):
         return
-    if cf.pillars:
-        for pillar in cf.pillars:
-            distance_from_pillar_center = sqrt(
-                (x - pillar.x0) ** 2 + (y - pillar.y0) ** 2
-            )
-            is_under_pillar = distance_from_pillar_center < pillar.diameter / 2
-            if is_under_pillar:
-                if z > pillar.height + cf.thickness / 2:
-                    scattering_types.top_bottom = in_plane_surface_scattering(pt, cf.pillar_top_roughness)
-                return
-        # Regular scattering if particle is not under any of the pillars:
-        if pt.z < cf.thickness / 2:
-            scattering_types.top_bottom = in_plane_surface_scattering(pt, cf.top_roughness)
 
-    else:
-        scattering_types.top_bottom = in_plane_surface_scattering(pt, cf.top_roughness)
+    # The particle crosses the ceiling on this step, either into the base of a pillar or not:
+    if cf.pillars and pt.z <= ceiling:
+        fraction = (ceiling - pt.z) / (z - pt.z)
+        crossing = (pt.x + fraction * (x - pt.x), pt.y + fraction * (y - pt.y), ceiling)
+        for pillar in cf.pillars:
+            if pillar.distance_outside(*crossing, cf, depletion) <= 0:
+                pillar.scatter(pt, scattering_types, x, y, z, cf, depletion)
+                return
+
+    # The particle is above the ceiling, so it is in the nearest pillar:
+    elif cf.pillars:
+        pillar = min(cf.pillars, key=lambda pillar: pillar.distance_outside(pt.x, pt.y, pt.z, cf, depletion))
+        pillar.scatter(pt, scattering_types, x, y, z, cf, depletion)
+        return
+
+    scattering_types.top_bottom = in_plane_surface_scattering(pt, cf.top_roughness)
 
 
 # Grid of the holes, created at the first step and whenever the holes or the depletion width change:
@@ -142,7 +142,7 @@ def _surface_scattering_pass(pt, scattering_types, check_interfaces=True):
     # Carriers are excluded from the surface depletion layer:
     depletion = cf.depletion_width if pt.type is ParticleType.ELECTRON else 0.0
 
-    # Scattering on top and bottom surfaces:
+    # Scattering on top and bottom surfaces, including the pillars:
     ceiling_scattering(pt, scattering_types, x, y, z, depletion)
     floor_scattering(pt, scattering_types, x, y, z, depletion)
 
@@ -165,15 +165,6 @@ def _surface_scattering_pass(pt, scattering_types, check_interfaces=True):
 
             # If there was any scattering, then no need to check rest of the holes:
             if scattering_types.holes is not None:
-                break
-
-    # Check for each pillar:
-    if cf.pillars:
-        for pillar in cf.pillars:
-            pillar.check_if_scattering(pt, scattering_types, x, y, z, cf)
-
-            # If there was any scattering, then no need to check other pillars:
-            if scattering_types.pillars is not None:
                 break
 
     # Scattering on interfaces (thin layers):
