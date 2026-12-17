@@ -6,6 +6,7 @@ Each function determines whether the scattering happens and calls the scattering
 from math import sqrt
 
 from freepaths.config import cf
+from freepaths.hole_grid import HoleGrid
 from freepaths.move import move
 from freepaths.scattering_primitives import *
 from freepaths.options import ParticleType
@@ -94,6 +95,18 @@ def ceiling_scattering(pt, scattering_types, x, y, z, depletion=0.0):
         scattering_types.top_bottom = in_plane_surface_scattering(pt, cf.top_roughness)
 
 
+# Grid of the holes, created at the first step and whenever the holes or the depletion width change:
+_hole_grid = HoleGrid([])
+
+
+def holes_near(x, y, depletion):
+    """Holes that may contain the point (x, y), in the order of the input file"""
+    global _hole_grid
+    if _hole_grid.holes is not cf.holes or _hole_grid.depletion != depletion:
+        _hole_grid = HoleGrid(cf.holes, depletion)
+    return _hole_grid.holes_near(x, y)
+
+
 # A new direction can cross a boundary that was checked with the old one, so the boundaries
 # are checked again after each scattering, up to this many passes:
 MAX_SCATTERING_PASSES = 4
@@ -144,8 +157,8 @@ def _surface_scattering_pass(pt, scattering_types, check_interfaces=True):
 
     # Scattering on holes (hole boundary inflated by the dead layer for carriers):
     if cf.holes:
-        # Check for each hole and each hole type:
-        for hole in cf.holes:
+        # Check only the holes near the particle:
+        for hole in holes_near(x, y, depletion):
             if hole.is_inside_depleted(x, y, z, cf, depletion):
                 hole.scatter(pt, scattering_types, x, y, z, cf)
 

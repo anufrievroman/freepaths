@@ -26,6 +26,11 @@ class Hole:
         """Check if the point is inside the hole or within the depletion width of its boundary"""
         return self.is_inside(x, y, z, cf)
 
+    def bounding_box(self, depletion):
+        """Box (x_min, x_max, y_min, y_max) that contains the hole and its depletion layer.
+        It may be larger than the hole, but never smaller. With None, the hole is checked at every step."""
+        return None
+
     def scatter(self, pt, scattering_types, x, y, z, cf):
         """Calculate the new direction after scattering on the hole and record the scattering type"""
 
@@ -50,6 +55,11 @@ class CircularHole(Hole):
         """Circular hole boundary inflated outward by the carrier depletion width."""
         radius = self.diameter / 2 + depletion
         return (x - self.x0) ** 2 + (y - self.y0) ** 2 <= radius**2
+
+    def bounding_box(self, depletion):
+        """Box that contains the hole and its depletion layer"""
+        radius = self.diameter / 2 + depletion
+        return self.x0 - radius, self.x0 + radius, self.y0 - radius, self.y0 + radius
 
     def scatter(self, pt, scattering_types, x, y, z, cf):
         """Calculate the new direction after scattering on the hole"""
@@ -99,6 +109,12 @@ class RectangularHole(Hole):
             return (abs(x - self.x0) <= hx) and (abs(y - self.y0) <= hy) and (z > cf.thickness / 2 - self.depth - depletion)
         return (abs(x - self.x0) <= hx) and (abs(y - self.y0) <= hy)
 
+    def bounding_box(self, depletion):
+        """Box that contains the hole and its depletion layer"""
+        hx = self.size_x / 2 + depletion
+        hy = self.size_y / 2 + depletion
+        return self.x0 - hx, self.x0 + hx, self.y0 - hy, self.y0 + hy
+
     def scatter(self, pt, scattering_types, x, y, z, cf):
         """Calculate the new direction after scattering on the hole"""
 
@@ -136,6 +152,15 @@ class RectangularHole(Hole):
         )
 
 
+def triangle_bounding_box(hole, depletion):
+    """Box that contains a triangular hole, or both halves of it, and its depletion layer.
+    The offset slants meet the offset base further than the depletion width from the corner."""
+    beta = atan(0.5 * hole.size_x / hole.size_y)
+    hx = hole.size_x / 2 + depletion * (1 + sin(beta)) / cos(beta)
+    hy = hole.size_y / 2 + depletion
+    return hole.x0 - hx, hole.x0 + hx, hole.y0 - hy, hole.y0 + hy
+
+
 class TriangularUpHole(Hole):
     """Shape of a triangular hole facing up"""
 
@@ -157,6 +182,10 @@ class TriangularUpHole(Hole):
         beta = atan(0.5 * self.size_x / self.size_y)
         return ((self.size_y / 2 + (y - self.y0) <= (self.size_x / 2 - abs(x - self.x0)) / tan(beta) + depletion / math.sin(beta))
                 and (abs(y - self.y0) < self.size_y / 2 + depletion))
+
+    def bounding_box(self, depletion):
+        """Box that contains the hole and its depletion layer"""
+        return triangle_bounding_box(self, depletion)
 
     def scatter(self, pt, scattering_types, x, y, z, cf):
         """Calculate the new direction after scattering on the hole"""
@@ -204,6 +233,10 @@ class TriangularDownHole(Hole):
         beta = atan(0.5 * self.size_x / self.size_y)
         return ((self.size_y / 2 - (y - self.y0) <= (self.size_x / 2 - abs(x - self.x0)) / tan(beta) + depletion / math.sin(beta))
                 and (abs(y - self.y0) < self.size_y / 2 + depletion))
+
+    def bounding_box(self, depletion):
+        """Box that contains the hole and its depletion layer"""
+        return triangle_bounding_box(self, depletion)
 
     def scatter(self, pt, scattering_types, x, y, z, cf):
         """Calculate the new direction after scattering on the hole"""
@@ -262,6 +295,10 @@ class TriangularDownHalfHole(Hole):
         if self.is_right_half:
             return slant and band and (x > self.x0 - depletion)
         return slant and band and (x < self.x0 + depletion)
+
+    def bounding_box(self, depletion):
+        """Box that contains the hole and its depletion layer"""
+        return triangle_bounding_box(self, depletion)
 
     def scatter(self, pt, scattering_types, x, y, z, cf):
         """Calculate the new direction after scattering on the hole"""
@@ -361,6 +398,10 @@ class TriangularUpHalfHole(Hole):
             return slant and band and (x > self.x0 - depletion)
         return slant and band and (x < self.x0 + depletion)
 
+    def bounding_box(self, depletion):
+        """Box that contains the hole and its depletion layer"""
+        return triangle_bounding_box(self, depletion)
+
     def scatter(self, pt, scattering_types, x, y, z, cf):
         """Calculate the new direction after scattering on the hole"""
 
@@ -451,6 +492,13 @@ class PointLineHole(Hole):
         """Curve half-width inflated outward by the carrier depletion width"""
         distance, _ = self.tree.query((x, y))
         return distance < self.thickness / 2 + depletion
+
+    def bounding_box(self, depletion):
+        """Box that contains the hole and its depletion layer"""
+        half_width = self.thickness / 2 + depletion
+        x_min, y_min = self.points.min(axis=0) - half_width
+        x_max, y_max = self.points.max(axis=0) + half_width
+        return x_min, x_max, y_min, y_max
 
     def scatter(self, pt, scattering_types, x, y, z, cf):
         """Calculate the new direction after scattering on the hole"""
