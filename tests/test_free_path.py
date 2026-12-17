@@ -15,10 +15,12 @@ import numpy as np
 import pytest
 
 import freepaths.scatterers as H
+import freepaths.scattering as SC
 from freepaths.options import ParticleType, SimulationMode
+from freepaths.scattering_types import Scattering, ScatteringTypes
 
 from particle_loop import SPEED, TIMESTEP, LoopParticle, configure, run
-from surface_cases import unit
+from surface_cases import Probe, unit
 
 
 STEP = SPEED * TIMESTEP
@@ -132,3 +134,19 @@ def test_hot_side_reemission_redraws_the_mode_in_tracing_only(monkeypatch, mode,
     run(particle, monkeypatch, mode=mode)
     assert particle.y > 0, "the particle should have been re-emitted and reached the cold side"
     assert particle.redraws == redraws
+
+
+def test_diffuse_event_is_not_replaced_by_specular_one(monkeypatch):
+    """Two events on the same kind of surface in one step: the diffuse one must end the free path"""
+    events = [Scattering.DIFFUSE, Scattering.SPECULAR, None]
+
+    def scripted_pass(pt, scattering_types, check_interfaces=True):
+        event = events.pop(0)
+        if event:
+            scattering_types.holes = event
+            pt.theta += 0.1
+
+    monkeypatch.setattr(SC, "_surface_scattering_pass", scripted_pass)
+    st = ScatteringTypes()
+    SC.surface_scattering(Probe((0, 0, 0), (0, 1, 0)), st)
+    assert st.is_diffuse

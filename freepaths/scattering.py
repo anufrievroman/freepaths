@@ -10,7 +10,7 @@ from freepaths.hole_grid import HoleGrid
 from freepaths.move import move
 from freepaths.scattering_primitives import *
 from freepaths.options import ParticleType
-from freepaths.scattering_types import ScatteringTypes
+from freepaths.scattering_types import Scattering, ScatteringTypes
 
 
 def internal_scattering(pt, flight, scattering_types):
@@ -125,7 +125,8 @@ def surface_scattering(pt, scattering_types):
         # An interface already met on this step is not met again, since a transmitted particle still crosses it:
         _surface_scattering_pass(pt, this_pass, check_interfaces=scattering_types.interfaces is None)
         for name, value in vars(this_pass).items():
-            if value is not None:
+            # A diffuse event ends the free path, so a specular one on the same step does not replace it:
+            if value is not None and getattr(scattering_types, name) is not Scattering.DIFFUSE:
                 setattr(scattering_types, name, value)
 
     # Correct angle if it became more than 180 degrees:
