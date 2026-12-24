@@ -4,6 +4,7 @@ evaluated at the TRUE angle of incidence on the plane, i.e. the angle between th
 direction and the plane normal x: cos(theta_i) = |d_x| = |cos(phi) sin(theta)|, in 3D.
 The fraction of transmitted phonons over many encounters is compared with that probability,
 in-plane (phi = 0) and out of the plane, for modes below and above the critical angle.
+HorizontalPlane (z = const) the same way, with cos(theta_i) = |d_z| = |sin(phi)|.
 """
 
 import math
@@ -72,3 +73,41 @@ def test_transmitted_fraction_is_the_smmm_probability(plane, branch, f, in_plane
     assert abs(transmitted / N - expected) < 5 * sigma, \
         (f"transmitted {transmitted / N:.4f}, SMMM at the true incidence angle "
          f"{math.degrees(math.acos(abs(d[0]))):.1f} deg gives {expected:.4f}")
+
+
+@pytest.fixture(scope="module")
+def horizontal_plane():
+    interface = H.HorizontalPlane(position_z=0.0, outer_material="Si", inner_material="SiGe")
+    interface.assign_materials(SimpleNamespace(temp=300))
+    return interface
+
+
+# (branch, f [Hz], angle from the normal z [deg], in-plane direction theta [deg]):
+HORIZONTAL_ENCOUNTERS = [(0, 1.0e12, 0, 0), (0, 1.0e12, 40, 30), (0, 1.0e12, 60, 120), (1, 1.5e12, 30, -70), (0, 3.0e12, 70, 10)]
+
+
+@pytest.mark.parametrize("branch, f, from_normal_deg, theta_deg", HORIZONTAL_ENCOUNTERS,
+                         ids=[f"branch{b}-{f/1e12:g}THz-{a}deg-theta{t}" for b, f, a, t in HORIZONTAL_ENCOUNTERS])
+def test_horizontal_plane_transmits_with_the_smmm_probability(horizontal_plane, branch, f, from_normal_deg, theta_deg):
+    cf = make_cf(interface_roughness=ROUGHNESS)
+    phi = math.radians(90 - from_normal_deg)       # moving up, towards the plane from below
+    theta = math.radians(theta_deg)
+    d = np.array([math.sin(theta) * math.cos(phi), math.cos(theta) * math.cos(phi), math.sin(phi)])
+    si, sige = horizontal_plane.outer_material, horizontal_plane.inner_material
+    omega = 2 * math.pi * f
+    expected = alpha_total_2T(math.acos(abs(d[2])), si.group_velocity(branch, f), sige.group_velocity(branch, f),
+                              si.density, sige.density, omega, omega, si, sige, branch, ROUGHNESS)
+
+    random.seed(31)
+    transmitted = 0
+    for _ in range(N):
+        pt = SimpleNamespace(type=ParticleType.PHONON, x=0.0, y=1e-6, z=-1e-12, theta=theta, phi=phi,
+                             f=f, k=si.wavevector(branch, f), branch_number=branch,
+                             speed=si.group_velocity(branch, f), wavelength=2 * math.pi / si.wavevector(branch, f),
+                             speed_in=lambda material, b=branch, f=f: material.group_velocity(b, f))
+        st = ScatteringTypes()
+        horizontal_plane.scatter(pt, cf, st)
+        transmitted += st.interfaces_transmission is not None
+    sigma = max(math.sqrt(expected * (1 - expected) / N), 1 / N)
+    assert abs(transmitted / N - expected) < 5 * sigma, \
+        f"transmitted {transmitted / N:.4f}, SMMM at {from_normal_deg} deg from the normal z gives {expected:.4f}"

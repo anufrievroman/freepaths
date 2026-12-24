@@ -124,7 +124,7 @@ def build_cases():
     List of (name, cf, sampler, kind):
       kind "surface"   -- scattered through scattering.surface_scattering()
       kind "reinit"    -- hot side, through scattering.reinitialization() (always diffuse)
-      kind "interface" -- VerticalPlane, transmission forced to 0.5 (both branches)
+      kind "interface" -- VerticalPlane or HorizontalPlane, transmission forced to 0.5 (both branches)
       kind "source"    -- Lambert particle source; sampler is the source angle
     """
     cases = []
@@ -264,6 +264,16 @@ def build_cases():
         side = 1.0 if r.random() < 0.5 else -1.0
         return np.array([0.0, along_length(r), z_random(r)]), np.array([side, 0, 0])
     cases.append(("vertical interface", make_cf(interfaces=[interface]), interface_point, "interface"))
+
+    # Horizontal interface in the plane z = 0, the same way:
+    horizontal = H.HorizontalPlane(position_z=0.0, outer_material="Si", inner_material="SiGe")
+    horizontal.assign_materials(SimpleNamespace(temp=300))
+    horizontal.transmission_probability = lambda cf, pt: 0.5
+
+    def horizontal_point(r):
+        side = 1.0 if r.random() < 0.5 else -1.0
+        return np.array([across_width(r), along_length(r), 0.0]), np.array([0, 0, side])
+    cases.append(("horizontal interface", make_cf(interfaces=[horizontal]), horizontal_point, "interface"))
 
     # Lambert particle sources:
     for angle in (0.0, 0.7, -2.0):

@@ -1,7 +1,7 @@
 """Module that draws shape of the structure"""
 
 from matplotlib.patches import Rectangle
-from freepaths.scatterers import VerticalPlane
+from freepaths.scatterers import VerticalPlane, HorizontalPlane
 
 def draw_structure_top_view(cf, color_holes="white", color_back="gray"):
     """Draw shape of the structure using patches from matplotlib"""
@@ -58,4 +58,9 @@ def draw_structure_side_view(cf, color_holes="white", color_back="gray"):
             facecolor=color_back,
         )
     ]
+
+    # Horizontal interfaces as white lines:
+    for interface in cf.interfaces:
+        if isinstance(interface, HorizontalPlane):
+            patches.append(interface.get_patch(color_holes, cf))
     return patches

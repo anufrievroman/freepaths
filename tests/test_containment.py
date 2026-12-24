@@ -27,6 +27,8 @@ PILLAR = dict(x=-150e-9, y=150e-9, diameter=80e-9, height=100e-9)
 def structure():
     interface = H.VerticalPlane(position_x=250e-9, outer_material="Si", inner_material="SiGe")
     interface.transmission_probability = lambda cf, pt: 0.5
+    horizontal = H.HorizontalPlane(position_z=20e-9, outer_material="Si", inner_material="SiGe")
+    horizontal.transmission_probability = lambda cf, pt: 0.5
     holes = [
         H.CircularHole(x=-150e-9, y=400e-9, diameter=120e-9),
         H.RectangularHole(x=100e-9, y=250e-9, size_x=120e-9, size_y=90e-9),
@@ -36,7 +38,7 @@ def structure():
         H.TriangularDownHalfHole(x=-50e-9, y=550e-9, size_x=100e-9, size_y=80e-9, is_right_half=True),
         H.PointLineHole(x=150e-9, y=120e-9, points=[(i * 10e-9, 0.0) for i in range(-3, 4)], thickness=30e-9),
     ]
-    return holes, [H.CircularPillar(**PILLAR)], [interface]
+    return holes, [H.CircularPillar(**PILLAR)], [interface, horizontal]
 
 
 def in_pillar(x, y, z):

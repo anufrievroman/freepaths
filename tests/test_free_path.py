@@ -72,6 +72,22 @@ def test_specular_interface_transmission_does_not_end_the_free_path(monkeypatch)
         assert_one_free_path(flight, particle, "specular interface transmission")
 
 
+def test_specular_horizontal_interface_transmission_does_not_end_the_free_path(monkeypatch):
+    """Horizontal interfaces every 14 nm through the thickness, always transmitted specularly"""
+    interfaces = []
+    for z in np.arange(-42e-9, 43e-9, 14e-9):
+        plane = H.HorizontalPlane(position_z=float(z), outer_material="Si", inner_material="SiGe")
+        plane.transmission_probability = lambda cf, pt: 1.0
+        interfaces.append(plane)
+    configure(monkeypatch, interfaces=interfaces)
+    random.seed(31)
+    rng = np.random.default_rng(31)
+    for d in launch_directions(30, rng):
+        particle = LoopParticle((1e-9, 1e-9, 1e-9), d, ParticleType.PHONON)
+        flight = run(particle, monkeypatch)
+        assert_one_free_path(flight, particle, "specular horizontal interface transmission")
+
+
 def test_diffuse_events_end_the_free_path(monkeypatch):
     configure(monkeypatch, length=400e-9)
     random.seed(31)

@@ -769,18 +769,8 @@ class CircularPillar(Pillar):
         return Circle((1e6 * self.x0, 1e6 * self.y0), 1e6 * self.diameter / 2, facecolor=color_holes,)
 
 
-class VerticalPlane:
-    """Thin layer of another material in the plane x = position_x, with transmission after the SMMM model"""
-
-    def __init__(self, position_x=0, outer_material=None, inner_material=None, depth=None):
-        self.position_x = position_x
-        self.inner_material = inner_material
-        self.outer_material = outer_material
-        self.depth = depth
-
-    def is_crossed(self, pt, x, y, z):
-        """Check if the particle crosses the plane on this step"""
-        return (pt.x < self.position_x <= x) or (pt.x > self.position_x >= x)
+class Plane:
+    """Thin layer of another material in a plane, with transmission after the SMMM model"""
 
     def assign_materials(self, cf):
         """Create the materials from their names on first use"""
@@ -789,13 +779,17 @@ class VerticalPlane:
         if isinstance(self.outer_material, str):
             self.outer_material = create_material(self.outer_material, cf.temp)
 
+    def incidence_angle(self, pt):
+        """Angle between the particle direction and the plane normal"""
+        raise NotImplementedError
+
     def transmission_probability(self, cf, pt):
         """Calculate probability across the interface"""
 
         self.assign_materials(cf)
 
         # Angle of incidence from the interface normal:
-        theta_i = np.arccos(abs(np.cos(pt.phi) * np.sin(pt.theta)))
+        theta_i = self.incidence_angle(pt)
 
         mat_0 = self.outer_material
         mat_j = self.inner_material
@@ -814,6 +808,23 @@ class VerticalPlane:
 
         return alpha_total_2T(theta_i, vg_i, vg_j, rho_i, rho_j, omega_i, omega_j, mat_0, mat_j, pt.branch_number, cf.interface_roughness)
 
+
+class VerticalPlane(Plane):
+    """Thin layer of another material in the plane x = position_x, with transmission after the SMMM model"""
+
+    def __init__(self, position_x=0, outer_material=None, inner_material=None, depth=None):
+        self.position_x = position_x
+        self.inner_material = inner_material
+        self.outer_material = outer_material
+        self.depth = depth
+
+    def is_crossed(self, pt, x, y, z):
+        """Check if the particle crosses the plane on this step"""
+        return (pt.x < self.position_x <= x) or (pt.x > self.position_x >= x)
+
+    def incidence_angle(self, pt):
+        """Angle to the normal x"""
+        return np.arccos(abs(np.cos(pt.phi) * np.sin(pt.theta)))
 
     def scatter(self, pt, cf, scattering_types):
         """Transmission through the layer or reflection from it"""
@@ -847,5 +858,39 @@ class VerticalPlane:
         return Rectangle(
             (1e6 * (self.position_x - w/2), 0),
             1e6 * w, 1e6 * cf.length,
+            facecolor=color_holes,
+        )
+
+
+class HorizontalPlane(Plane):
+    """Thin layer of another material in the plane z = position_z (parallel to the film), with transmission after the SMMM model"""
+
+    def __init__(self, position_z=0, outer_material=None, inner_material=None):
+        self.position_z = position_z
+        self.inner_material = inner_material
+        self.outer_material = outer_material
+
+    def is_crossed(self, pt, x, y, z):
+        """Check if the particle crosses the plane on this step"""
+        return (pt.z < self.position_z <= z) or (pt.z > self.position_z >= z)
+
+    def incidence_angle(self, pt):
+        """Angle to the normal z"""
+        return np.arccos(abs(np.sin(pt.phi)))
+
+    def scatter(self, pt, cf, scattering_types):
+        """Transmission through the layer or reflection from it"""
+        if random() < self.transmission_probability(cf, pt):
+            scattering_types.interfaces = horizontal_surface_scattering_2T(pt, cf.interface_roughness, cf)
+            scattering_types.interfaces_transmission = scattering_types.interfaces
+        else:
+            scattering_types.interfaces = in_plane_surface_scattering(pt, cf.interface_roughness)
+
+    def get_patch(self, color_holes, cf):
+        """Create a matplotlib patch of a thin line in the side view (y, z)"""
+        w = 0.01 * cf.thickness
+        return Rectangle(
+            (0, 1e6 * (self.position_z - w/2)),
+            1e6 * cf.length, 1e6 * w,
             facecolor=color_holes,
         )
